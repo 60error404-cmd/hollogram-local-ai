@@ -1,100 +1,168 @@
-# Holo — Local Ollama Hologram Assistant
+# Holo — Local Ollama AI Assistant
 
-Holo is a local-first voice assistant powered by an Ollama model running on your own computer. It includes an animated 3D human avatar, basic facial-expression states, browser voice input/output, a four-sided phone-hologram view, and a mobile fullscreen control.
+Holo is a local-first voice assistant with an animated 3D human avatar, conversational facial expressions, voice input and spoken replies, a four-sided phone-hologram layout, and a mobile fullscreen view. The AI backend is Ollama.
+
+The app uses a small Node.js server and has no runtime npm dependencies. It can run on a Linux desktop, a school or work PC, or a Linux VPS.
+
+## Features
+
+- Ollama integration using the Ollama HTTP API
+- Automatic discovery of installed Ollama models
+- Optional model-name override through `.env`
+- Configurable Ollama API URL through `.env`
+- Browser voice recognition and speech synthesis
+- Animated Three.js human avatar with basic facial-expression states
+- Four-sided hologram presentation for a clear phone pyramid
+- Responsive layout and fullscreen mode
+- Password-protected web interface
 
 ## Requirements
 
-- Python 3.10+
-- [Ollama](https://ollama.com/) installed and running on the same computer
-- A modern browser; Chrome on Android is recommended for microphone recognition
-- [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/) only when opening the app remotely on your phone
+- Node.js 20 or newer (includes npm)
+- Ollama running locally or reachable at the configured API URL
+- A modern browser
+- Optional: Cloudflare Tunnel for secure remote browser access
 
-## Quick start — Linux/macOS
+## Run locally on Linux
+
+Clone the repository and install the npm project:
 
 ```bash
 git clone https://github.com/60error404-cmd/hollogram-local-ai.git
 cd hollogram-local-ai
+npm install
 cp .env.example .env
 ```
 
-Edit `.env` and set a private `APP_PASSWORD` and long random `SESSION_SECRET`. Then run:
+Edit `.env` and set an app password and a strong session secret. A session secret can be generated with:
 
 ```bash
-bash run.sh
+openssl rand -hex 32
 ```
 
-Open http://localhost:8000 and unlock Holo using the password in `.env`.
+Start Holo:
 
-## Quick start — Windows
-
-Clone the repository, open the project folder, copy `.env.example` to `.env`, set `APP_PASSWORD` and `SESSION_SECRET`, and run:
-
-```bat
-run.bat
+```bash
+npm start
 ```
 
-## Open Holo on your phone with Cloudflare Tunnel
+Open [http://localhost:8000](http://localhost:8000) and enter the `APP_PASSWORD` value from `.env`.
 
-Keep Holo running on your computer. Open a second terminal on that same computer and run:
+For development with automatic Node.js restarts:
+
+```bash
+npm run dev
+```
+
+Run the built-in syntax check:
+
+```bash
+npm run check
+```
+
+## Run on another Linux PC
+
+Use the same commands above on the target computer. Install and start Ollama on that computer, or configure `OLLAMA_BASE_URL` to point to an Ollama endpoint that the app server can reach over a trusted private network.
+
+By default, Holo listens on `0.0.0.0:8000`, so it can be reached from other devices on the same LAN using the host computer's LAN IP address. Only do this on a trusted network and keep the app password enabled.
+
+## Deploy on a Linux VPS
+
+1. Install Node.js 20 or newer and npm.
+2. Install Ollama on the VPS, or make a private network connection to an Ollama host.
+3. Clone the repository and enter its directory.
+4. Run `npm install`.
+5. Create `.env` from `.env.example` and configure the Ollama URL, optional model name, app password, and session secret.
+6. Run `npm start`.
+7. Put a reverse proxy or Cloudflare Tunnel in front of the app when remote HTTPS access is required.
+
+Example:
+
+```bash
+git clone https://github.com/60error404-cmd/hollogram-local-ai.git
+cd hollogram-local-ai
+npm install
+cp .env.example .env
+nano .env
+npm start
+```
+
+For a long-running VPS service, use a process manager such as systemd or PM2. Keep the app bound to a private interface or protect it behind HTTPS and access controls.
+
+## Ollama URL and model configuration
+
+Edit `.env`:
+
+```env
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=
+OLLAMA_TIMEOUT=180
+```
+
+- `OLLAMA_BASE_URL` is the base URL of the Ollama API. The default is the Ollama service on the same computer.
+- `OLLAMA_MODEL` is optional. Leave it empty to let Holo discover installed models from Ollama and automatically use the first model returned by the Ollama model list.
+- To always use a particular installed model, set `OLLAMA_MODEL` to its exact name, including its tag when present, such as `llama3.2:latest`.
+- `OLLAMA_TIMEOUT` is the maximum response wait time in seconds.
+
+Holo uses Ollama's `/api/tags` endpoint to discover models and `/api/chat` to send messages. It does not require a fixed model family; it uses the model name reported by your Ollama server. The model must be installed on that Ollama server.
+
+If more than one model is installed and `OLLAMA_MODEL` is blank, Holo automatically uses the first model listed by Ollama. To choose another model without adding a selector to the interface, set its exact name in `.env` and restart Holo.
+
+### Example: Ollama on another host
+
+```env
+OLLAMA_BASE_URL=http://192.168.1.50:11434
+OLLAMA_MODEL=
+```
+
+Use an address that is reachable from the computer or VPS running Holo. Do not expose Ollama's port directly to the public internet. Use a VPN or trusted private network between Holo and the Ollama host.
+
+## Cloudflare Tunnel
+
+With Holo running locally, open another terminal on the same host:
 
 ```bash
 cloudflared tunnel --url http://localhost:8000
 ```
 
-Open the HTTPS `trycloudflare.com` URL printed by cloudflared on your phone. Unlock Holo, allow microphone access, select **HOLOGRAM**, tap the fullscreen control, and place your clear four-sided reflector pyramid over the centre of the phone display.
+Open the HTTPS URL printed by Cloudflare on your phone. Unlock Holo, grant microphone permission, select **HOLOGRAM**, and use the fullscreen control.
 
-A Quick Tunnel URL is temporary and changes when the tunnel is restarted. For a stable hostname, configure a named Cloudflare Tunnel and consider Cloudflare Access.
-
-## Ollama model
-
-Holo lists the models already installed in Ollama. To install a small example model:
-
-```bash
-ollama pull qwen2.5:3b
-```
-
-Choose it from the model selector in the Holo header.
+Quick Tunnel addresses are temporary. For a stable address, configure a named Cloudflare Tunnel. Use a strong `APP_PASSWORD` and consider Cloudflare Access when exposing the app to the internet.
 
 ## Voice commands
 
-The browser speech-recognition layer supports commands such as:
+Examples:
 
-- "Hologram mode" / "3D mode"
-- "Full screen" / "Exit fullscreen"
+- "Hologram mode" or "3D mode"
+- "Full screen" or "Exit fullscreen"
 - "Clear chat"
-- "Mute voice" / "Enable voice"
+- "Mute voice" or "Enable voice"
 - "Stop talking"
 
-You can also speak a normal question to send it to Ollama. Text chat remains available when speech recognition is unsupported.
+Speech recognition availability depends on the browser. Text chat remains available if voice input is unsupported.
 
 ## Configuration
 
-`.env.example` documents the available settings:
+| Variable | Default | Purpose |
+|---|---|---|
+| `HOST` | `0.0.0.0` | Address the Holo web server binds to |
+| `PORT` | `8000` | Holo web server port |
+| `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama API base URL |
+| `OLLAMA_MODEL` | blank | Optional model override; blank enables automatic discovery |
+| `OLLAMA_TIMEOUT` | `180` | Chat timeout in seconds |
+| `APP_PASSWORD` | generated for the current run | Password used to unlock the web interface |
+| `SESSION_SECRET` | generated for the current run | Secret used to sign session cookies |
 
-- `OLLAMA_BASE_URL`: Ollama API address; default is `http://127.0.0.1:11434`.
-- `OLLAMA_TIMEOUT`: request timeout in seconds; default is `180`.
-- `APP_PASSWORD`: password required to unlock Holo. Set this before exposing the app through a tunnel.
-- `SESSION_SECRET`: random secret used to sign the browser session cookie. Set a long random value.
+Set `APP_PASSWORD` and `SESSION_SECRET` before exposing Holo beyond localhost. If they are left blank, temporary values are generated and printed by the server at startup; temporary values change after a restart.
 
-Never expose Ollama's port 11434 directly to the public internet. Keep the app password private. A Cloudflare Tunnel makes the web app reachable, so use a strong password and Cloudflare Access for an internet-facing setup.
+## Privacy and security
 
-## How it works
+- Chat requests are sent from the Holo server to the Ollama URL configured in `.env`.
+- Keep Ollama on localhost or a trusted private network. Do not publish port 11434 directly.
+- Use a strong app password and session secret.
+- Use HTTPS and access controls for internet-facing deployments.
+- Browser speech recognition and speech synthesis depend on browser/platform support and their own privacy behavior.
 
-- FastAPI serves the app and proxies authenticated chat requests to your local Ollama API.
-- Three.js renders the stylized procedural human avatar with blinking, mouth movement, head movement, and simple expression states.
-- Browser SpeechRecognition handles voice input where supported; SpeechSynthesis speaks the replies.
-- Hologram mode lays out four rotated avatar views for a clear four-sided phone pyramid.
+## License
 
-The avatar is procedural 3D artwork, not a photorealistic human scan. The physical transparent pyramid is not included.
-
-## Troubleshooting
-
-- **Ollama unavailable:** Start Ollama and confirm `ollama list` works on the computer running Holo.
-- **No models shown:** Run `ollama pull qwen2.5:3b`, then refresh Holo.
-- **Microphone unavailable:** Use HTTPS through Cloudflare or localhost, allow microphone permission, and try Chrome on Android.
-- **Tunnel does not load:** Keep both Holo and cloudflared running; open the exact HTTPS URL printed by cloudflared.
-- **Slow replies:** Try a smaller local model or increase `OLLAMA_TIMEOUT`.
-
-## Privacy
-
-Prompts are sent from this web app to the Ollama endpoint configured on the host computer. Speech recognition and speech synthesis are provided by the browser and may depend on browser/platform services. Do not put secrets or sensitive information into the assistant unless you understand the privacy behavior of your chosen model and browser.
+Holo is released under the MIT License. See [LICENSE](./LICENSE).
