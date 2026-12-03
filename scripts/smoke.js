@@ -125,9 +125,11 @@ async function main() {
       throw new Error('Responsive aspect-ratio layout helper is missing.');
     }
 
-    const layoutFunction = appSource.match(/function getHologramLayout\\(width, height\\) \\{[\\s\\S]*?\\n\\}/);
-    if (!layoutFunction) throw new Error('Responsive hologram layout function is missing.');
-    const getHologramLayout = vm.runInNewContext(layoutFunction[0] + '; getHologramLayout');
+    const layoutStart = appSource.indexOf('function getHologramLayout(width, height) {');
+    const layoutEnd = appSource.indexOf('\\n}', layoutStart);
+    if (layoutStart < 0 || layoutEnd < 0) throw new Error('Responsive hologram layout function is missing.');
+    const layoutFunction = appSource.slice(layoutStart, layoutEnd + 2);
+    const getHologramLayout = vm.runInNewContext(layoutFunction + '; getHologramLayout');
     const testViewports = [
       [320, 568], [360, 800], [390, 844], [430, 932],
       [600, 960], [768, 1024], [1024, 768], [1280, 800],
