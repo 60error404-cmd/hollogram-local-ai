@@ -614,9 +614,20 @@ PORT=8010
 
 Restart Holo and open <http://localhost:8010>.
 
-### Browser voice input is unavailable
+### Microphone / voice input is not working
 
-Speech recognition support depends on the browser and operating system. Try a current version of Chrome or Edge and use HTTPS when accessing Holo remotely. Spoken replies use voices installed in the browser/operating system. Auto mode prefers a masculine voice in the user's language when the device offers one; use the voice dropdown to choose another installed voice. Some devices expose only one voice or do not identify voice gender, so Holo cannot guarantee a masculine voice when the system does not provide one. Text chat remains available when speech recognition is unsupported.
+- Use a browser that supports the Web Speech API, such as a current version of Chrome or Edge. Firefox support may be limited or unavailable.
+- Open Holo through `http://localhost:8000` on the same computer, or use HTTPS (for example, Cloudflare Tunnel) when accessing it remotely. Browsers generally block microphone access on ordinary remote HTTP pages.
+- Click the site controls/lock icon beside the browser address and allow microphone access. Also check the operating system's microphone privacy settings.
+- Connect a microphone and make sure the correct input device is enabled in system sound settings. Close other apps that may exclusively occupy it.
+- Browser speech recognition may use a browser/platform speech service and can require internet access even though the AI chat itself runs through your local Ollama server.
+- If the microphone button reports that speech recognition is unsupported, switch to a supported browser. Text chat remains available.
+
+Holo now initializes the microphone interface independently of Ollama model discovery. A slow or offline Ollama server should not prevent the mic button from becoming available.
+
+### Spoken voice sounds wrong
+
+Spoken replies use voices installed in the browser/operating system. Auto mode prefers a masculine voice in the user's language when the device offers one; use the voice dropdown to choose another installed voice. Some devices expose only one voice or do not identify voice gender, so Holo cannot guarantee a masculine voice when the system does not provide one.
 
 ## Configuration reference
 
