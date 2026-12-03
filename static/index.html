@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#050914">
+  <meta name="description" content="A voice-enabled hologram assistant powered by your local Ollama model.">
+  <title>Holo — Local AI Companion</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="loginScreen" class="login-screen hidden">
+    <div class="login-card">
+      <div class="brand-mark">H<span>✦</span></div>
+      <p class="eyebrow">LOCAL INTELLIGENCE · PRIVATE BY DESIGN</p>
+      <h1>Unlock Holo</h1>
+      <p class="muted">Enter the app password configured on the computer running Ollama.</p>
+      <form id="loginForm">
+        <input id="passwordInput" type="password" placeholder="App password" autocomplete="current-password" required>
+        <button class="primary-btn" type="submit">Enter assistant <span>→</span></button>
+      </form>
+      <p id="loginError" class="error-text"></p>
+    </div>
+  </div>
+
+  <main id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="brand-lockup">
+        <div class="brand-mark small">H<span>✦</span></div>
+        <div><div class="brand-name">HOLO</div><div class="brand-sub">YOUR LOCAL AI COMPANION</div></div>
+      </div>
+      <div class="top-actions">
+        <div class="connection-pill"><i></i><span id="connectionLabel">Connecting to Ollama</span></div>
+        <select id="modelSelect" aria-label="Choose Ollama model"><option value="">Loading models…</option></select>
+        <button id="logoutBtn" class="icon-btn" title="Lock assistant" aria-label="Lock assistant">⏻</button>
+      </div>
+    </header>
+
+    <section class="workspace">
+      <section class="avatar-column">
+        <div class="section-kicker"><span class="pulse-dot"></span> LIVE AVATAR</div>
+        <div id="avatarStage" class="avatar-stage">
+          <div class="stage-grid"></div>
+          <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+          <canvas id="avatarCanvas" aria-label="Animated 3D human avatar"></canvas>
+          <div id="holoCanvases" class="holo-canvases hidden" aria-label="Four-sided phone hologram view">
+            <canvas class="holo-copy holo-top"></canvas>
+            <canvas class="holo-copy holo-right"></canvas>
+            <canvas class="holo-copy holo-bottom"></canvas>
+            <canvas class="holo-copy holo-left"></canvas>
+          </div>
+          <div class="avatar-caption"><span class="avatar-live-dot"></span><span id="avatarState">Ready to talk</span></div>
+          <div id="holoHint" class="holo-hint hidden"><span class="hint-icon">◇</span> Place your clear 4-sided pyramid at the centre of the screen</div>
+          <div class="stage-controls">
+            <button id="mode3dBtn" class="mode-btn active" type="button">3D VIEW</button>
+            <button id="modeHoloBtn" class="mode-btn" type="button">◇ HOLOGRAM</button>
+            <button id="fullscreenBtn" class="round-control" type="button" title="Fullscreen" aria-label="Fullscreen">⛶</button>
+          </div>
+        </div>
+        <div class="avatar-footer">
+          <div><span class="tiny-label">PERSONALITY</span><strong>Friendly · Curious · Helpful</strong></div>
+          <div class="expression-chip"><span class="expression-dot"></span><span id="expressionLabel">Neutral expression</span></div>
+        </div>
+      </section>
+
+      <section class="chat-column">
+        <div class="chat-heading">
+          <div><p class="eyebrow">CONVERSATION</p><h2>Talk to Holo<span class="heading-star">✦</span></h2></div>
+          <button id="clearBtn" class="text-btn" type="button">Clear chat</button>
+        </div>
+        <div id="chatMessages" class="chat-messages" aria-live="polite">
+          <div class="welcome-message">
+            <div class="mini-avatar">H</div>
+            <div class="message-content"><div class="message-meta">HOLO <span>JUST NOW</span></div><p>Hey! I'm connected to your local Ollama brain. Tap the mic and talk to me, or type anything below. ✨</p></div>
+          </div>
+        </div>
+        <div id="thinkingBar" class="thinking-bar hidden"><span></span><span></span><span></span><label>Holo is thinking</label></div>
+        <div class="voice-strip">
+          <button id="micBtn" class="mic-btn" type="button" aria-label="Start voice input"><span class="mic-symbol">🎙</span><span id="micLabel">TAP TO SPEAK</span></button>
+          <div class="voice-settings">
+            <label class="switch-row"><span>Speak replies</span><input id="speakReplies" type="checkbox" checked><i></i></label>
+            <select id="voiceSelect" aria-label="Speech voice"><option value="">System voice</option></select>
+          </div>
+        </div>
+        <form id="chatForm" class="composer">
+          <textarea id="messageInput" rows="1" placeholder="Message your assistant…" aria-label="Message your assistant"></textarea>
+          <button id="sendBtn" class="send-btn" type="submit" aria-label="Send message">↑</button>
+        </form>
+        <div class="chat-footnote"><span>↵ ENTER TO SEND</span><span>POWERED BY YOUR LOCAL OLLAMA MODEL</span></div>
+      </section>
+    </section>
+    <footer class="app-footer"><span>HOLO // LOCAL AI</span><span>Your prompts are sent to your own Ollama server.</span><button id="stopVoiceBtn" type="button">Stop voice</button></footer>
+  </main>
+  <div id="toast" class="toast" role="status"></div>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
