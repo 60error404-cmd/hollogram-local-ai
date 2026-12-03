@@ -136,17 +136,6 @@ async function main() {
       [1365, 768], [1920, 1080], [2560, 1080], [3440, 1440]
     ];
 
-    const cameraDistance = helpers.getHologramCameraDistance;
-    for (const [width, height] of testViewports) {
-      const aspect = width / height;
-      const fov = 31 * Math.PI / 180;
-      const distance = cameraDistance(aspect, 31);
-      const visibleHalfHeight = distance * Math.tan(fov / 2);
-      const visibleHalfWidth = visibleHalfHeight * aspect;
-      if (visibleHalfWidth < 1.48 - 0.001 || visibleHalfHeight < 2.2 - 0.001) {
-        throw new Error('Avatar framing clips on ' + width + 'x' + height + '.');
-      }
-    }
     for (const [width, height] of testViewports) {
       const layout = getHologramLayout(width, height);
       const faces = Object.values(layout.faces);
@@ -191,6 +180,18 @@ async function main() {
     });
     const helpers = vm.runInNewContext(extracted.join(String.fromCharCode(10)) +
       '; ({isDirectGreeting, normalizeAssistantReply, splitSpeechIntoChunks, getHologramCameraDistance})');
+
+    const cameraDistance = helpers.getHologramCameraDistance;
+    for (const [width, height] of testViewports) {
+      const aspect = width / height;
+      const fov = 31 * Math.PI / 180;
+      const distance = cameraDistance(aspect, 31);
+      const visibleHalfHeight = distance * Math.tan(fov / 2);
+      const visibleHalfWidth = visibleHalfHeight * aspect;
+      if (visibleHalfWidth < 1.48 - 0.001 || visibleHalfHeight < 2.2 - 0.001) {
+        throw new Error('Avatar framing clips on ' + width + 'x' + height + '.');
+      }
+    }
 
     const noGreeting = helpers.normalizeAssistantReply('Hello! The answer is 42.', 'What is the answer?');
     if (['hello ', 'hi ', 'hey '].some(prefix => noGreeting.toLowerCase().startsWith(prefix))) throw new Error('Assistant greeting was not removed from a non-greeting answer.');
