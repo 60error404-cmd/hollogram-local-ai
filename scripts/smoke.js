@@ -95,14 +95,14 @@ async function main() {
     if (!homepage.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('Homepage must revalidate so clients receive current app assets.');
     }
-    if (!html.includes('/app.js?v=holo-responsive-cross-7') || !html.includes('/style.css?v=holo-responsive-cross-7')) {
+    if (!html.includes('/app.js?v=holo-submission-fix-8') || !html.includes('/style.css?v=holo-submission-fix-8')) {
       throw new Error('Homepage is missing the current versioned app assets.');
     }
 
     if (!html.includes('id="holoListenBtn"') || !html.includes('id="holoExitBtn"')) throw new Error('Standalone hologram corner controls are missing.');
     if (html.includes('id="holoListenBtn" class="holo-listen-btn"')) throw new Error('Legacy bar-based listen control is still present.');
 
-    const appScript = await fetch(baseUrl + '/app.js?v=holo-responsive-cross-7');
+    const appScript = await fetch(baseUrl + '/app.js?v=holo-submission-fix-8');
     const appSource = await appScript.text();
     if (!appScript.ok || !appScript.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('App script is not configured for cache revalidation.');
@@ -114,7 +114,7 @@ async function main() {
       throw new Error('Current avatar, speech cleanup, aspect-safe hologram renderer, or corner controls are missing.');
     }
 
-    const style = await fetch(baseUrl + '/style.css?v=holo-responsive-cross-7');
+    const style = await fetch(baseUrl + '/style.css?v=holo-submission-fix-8');
     const styleText = await style.text();
     if (!style.ok || !styleText.includes('.avatar-stage.hologram .stage-controls { display:none !important; }') ||
         !styleText.includes('.holo-listen-btn {') || !styleText.includes('.holo-exit-btn {')) {
@@ -135,6 +135,18 @@ async function main() {
       [600, 960], [768, 1024], [1024, 768], [1280, 800],
       [1365, 768], [1920, 1080], [2560, 1080], [3440, 1440]
     ];
+
+    const cameraDistance = helpers.getHologramCameraDistance;
+    for (const [width, height] of testViewports) {
+      const aspect = width / height;
+      const fov = 31 * Math.PI / 180;
+      const distance = cameraDistance(aspect, 31);
+      const visibleHalfHeight = distance * Math.tan(fov / 2);
+      const visibleHalfWidth = visibleHalfHeight * aspect;
+      if (visibleHalfWidth < 1.48 - 0.001 || visibleHalfHeight < 2.2 - 0.001) {
+        throw new Error('Avatar framing clips on ' + width + 'x' + height + '.');
+      }
+    }
     for (const [width, height] of testViewports) {
       const layout = getHologramLayout(width, height);
       const faces = Object.values(layout.faces);
@@ -161,6 +173,34 @@ async function main() {
           Math.abs(left.width / left.height - height / width) > 0.001) {
         throw new Error('Hologram reflections are distorted at ' + width + 'x' + height + '.');
       }
+    }
+
+    if (!html.includes('id="testVoiceBtn"') ||
+        !appSource.includes("function normalizeAssistantReply(reply, userMessage)") ||
+        !appSource.includes("function splitSpeechIntoChunks(text, maxLength = 180)") ||
+        !appSource.includes("speechSynthesis.resume()")) {
+      throw new Error('Voice test control, echo/greeting cleanup, or mobile TTS recovery is missing.');
+    }
+
+    const normalizerNames = ['isDirectGreeting', 'normalizeAssistantReply', 'splitSpeechIntoChunks', 'getHologramCameraDistance'];
+    const extracted = normalizerNames.map(name => {
+      const start = appSource.indexOf('function ' + name + '(');
+      const end = appSource.indexOf(String.fromCharCode(10) + '}', start);
+      if (start < 0 || end < 0) throw new Error('Missing testable helper: ' + name);
+      return appSource.slice(start, end + 2);
+    });
+    const helpers = vm.runInNewContext(extracted.join('\\n') +
+      '; ({isDirectGreeting, normalizeAssistantReply, splitSpeechIntoChunks, getHologramCameraDistance})');
+
+    const noGreeting = helpers.normalizeAssistantReply('Hello! The answer is 42.', 'What is the answer?');
+    if (/^(hello|hi|hey)\\b/i.test(noGreeting)) throw new Error('Assistant greeting was not removed from a non-greeting answer.');
+    const greetingAllowed = helpers.normalizeAssistantReply('Hello! What can I help you with?', 'Hello');
+    if (!/^(hello|hi|hey)\\b/i.test(greetingAllowed)) throw new Error('A direct user greeting should receive a greeting.');
+    const echoed = helpers.normalizeAssistantReply('What is your name?', 'What is your name?');
+    if (echoed === 'What is your name?') throw new Error('The assistant echoed the user message instead of answering.');
+    const chunks = helpers.splitSpeechIntoChunks('This is a test sentence. '.repeat(30), 180);
+    if (chunks.length < 2 || chunks.some(chunk => chunk.length > 180)) {
+      throw new Error('Long speech output is not split into mobile-safe chunks.');
     }
 
     const status = await fetch(baseUrl + '/api/status');
