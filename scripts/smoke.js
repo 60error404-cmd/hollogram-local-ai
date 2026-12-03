@@ -94,20 +94,29 @@ async function main() {
     if (!homepage.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('Homepage must revalidate so clients receive current app assets.');
     }
-    if (!html.includes('/app.js?v=holo-layout-listen-3') || !html.includes('/style.css?v=holo-layout-listen-3')) {
+    if (!html.includes('/app.js?v=holo-aspect-controls-4') || !html.includes('/style.css?v=holo-aspect-controls-4')) {
       throw new Error('Homepage is missing the current versioned app assets.');
     }
 
-    if (!html.includes('id="holoListenBtn"')) throw new Error('Hologram listening button is missing.');
+    if (!html.includes('id="holoListenBtn"') || !html.includes('id="holoExitBtn"')) throw new Error('Standalone hologram corner controls are missing.');
+    if (html.includes('id="holoListenBtn" class="holo-listen-btn"')) throw new Error('Legacy bar-based listen control is still present.');
 
-    const appScript = await fetch(baseUrl + '/app.js?v=holo-layout-listen-3');
+    const appScript = await fetch(baseUrl + '/app.js?v=holo-aspect-controls-4');
     const appSource = await appScript.text();
     if (!appScript.ok || !appScript.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('App script is not configured for cache revalidation.');
     }
     if (!appSource.includes('Procedural holographic android') || !appSource.includes('function prepareSpeechText') ||
-        !appSource.includes('function syncHoloListenButton') || !appSource.includes('copyWidth = side ? h * .42 : w * .42')) {
-      throw new Error('Current avatar, speech cleanup, or hologram listening/layout code is missing.');
+        !appSource.includes('function syncHoloListenButton') || !appSource.includes('function drawHologramFaces') ||
+        !appSource.includes('recognition.start();') || !appSource.includes("$('holoExitBtn').addEventListener('click'")) {
+      throw new Error('Current avatar, speech cleanup, aspect-safe hologram renderer, or corner controls are missing.');
+    }
+
+    const style = await fetch(baseUrl + '/style.css?v=holo-aspect-controls-4');
+    const styleText = await style.text();
+    if (!style.ok || !styleText.includes('.avatar-stage.hologram .stage-controls { display:none !important; }') ||
+        !styleText.includes('.holo-listen-btn {') || !styleText.includes('.holo-exit-btn {')) {
+      throw new Error('Hologram bar hiding or corner control styles are missing.');
     }
 
     const status = await fetch(baseUrl + '/api/status');
