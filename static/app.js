@@ -619,6 +619,8 @@ function stopAnswer() {
 }
 $('chatStopBtn').addEventListener('click', stopAnswer);
 $('holoStopBtn').addEventListener('click', stopAnswer);
+$('stopVoiceBtn').addEventListener('click', stopAnswer);
+updateStopButtons();
 
 function stopSpeech() {
   speechRequestId += 1;
