@@ -1,6 +1,5 @@
 'use strict';
 
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -30,22 +29,6 @@ const PORT = Number.parseInt(process.env.PORT || '8000', 10);
 const OLLAMA_BASE_URL = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
 const OLLAMA_MODEL = (process.env.OLLAMA_MODEL || '').trim();
 const ollamaDispatcher = new Agent({ connectTimeout: 0, headersTimeout: 0, bodyTimeout: 0 });
-let APP_PASSWORD = process.env.APP_PASSWORD || '';
-let SESSION_SECRET = process.env.SESSION_SECRET || '';
-
-if (!APP_PASSWORD) {
-  APP_PASSWORD = crypto.randomBytes(18).toString('base64url');
-  console.log('\n[Holo] Temporary password for this run: ' + APP_PASSWORD);
-  console.log('[Holo] Set APP_PASSWORD in .env before exposing the app.\n');
-}
-if (!SESSION_SECRET) {
-  SESSION_SECRET = crypto.randomBytes(48).toString('base64url');
-  console.warn('[Holo] SESSION_SECRET generated for this run. Set it in .env for persistent sessions.');
-}
-
-const sessions = new Map();
-const loginAttempts = new Map();
-const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -68,57 +51,6 @@ function json(res, status, data, extraHeaders = {}) {
     ...extraHeaders
   });
   res.end(body);
-}
-
-function makeSignature(id) {
-  return crypto.createHmac('sha256', SESSION_SECRET).update(id).digest('hex');
-}
-
-function safeEqual(left, right) {
-  const a = Buffer.from(String(left));
-  const b = Buffer.from(String(right));
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
-
-function cookieValue(req, name) {
-  const cookieHeader = req.headers.cookie || '';
-  for (const part of cookieHeader.split(';')) {
-    const index = part.indexOf('=');
-    if (index < 0) continue;
-    if (part.slice(0, index).trim() === name) return decodeURIComponent(part.slice(index + 1).trim());
-  }
-  return '';
-}
-
-function isAuthenticated(req) {
-  const token = cookieValue(req, 'holo_session');
-  const separator = token.indexOf('.');
-  if (separator < 1) return false;
-  const id = token.slice(0, separator);
-  const signature = token.slice(separator + 1);
-  if (!safeEqual(signature, makeSignature(id))) return false;
-  const expiry = sessions.get(id);
-  if (!expiry || expiry < Date.now()) {
-    sessions.delete(id);
-    return false;
-  }
-  return true;
-}
-
-function createSession(req) {
-  const id = crypto.randomBytes(32).toString('base64url');
-  sessions.set(id, Date.now() + SESSION_TTL_MS);
-  const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
-  const flags = 'Path=/; HttpOnly; SameSite=Lax; Max-Age=' + Math.floor(SESSION_TTL_MS / 1000) + (secure ? '; Secure' : '');
-  return 'holo_session=' + encodeURIComponent(id + '.' + makeSignature(id)) + '; ' + flags;
-}
-
-function clearSession(req) {
-  const token = cookieValue(req, 'holo_session');
-  const separator = token.indexOf('.');
-  if (separator > 0) sessions.delete(token.slice(0, separator));
-  const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
-  return 'holo_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' + (secure ? '; Secure' : '');
 }
 
 async function readJson(req, limit = 2 * 1024 * 1024) {
@@ -302,42 +234,12 @@ async function handleChat(req, res) {
   }
 }
 
-function requireAuth(req, res) {
-  if (isAuthenticated(req)) return true;
-  json(res, 401, { detail: 'Please unlock Holo first.' });
-  return false;
-}
-
 async function handleApi(req, res, pathname) {
   if (pathname === '/api/status' && req.method === 'GET') {
     return json(res, 200, {
       app: 'Holo Local Ollama Assistant',
-      authenticated: isAuthenticated(req),
       modelMode: OLLAMA_MODEL ? 'configured' : 'automatic'
     });
-  }
-
-  if (pathname === '/api/login' && req.method === 'POST') {
-    const ip = req.socket.remoteAddress || 'unknown';
-    const attempt = loginAttempts.get(ip) || { count: 0, since: Date.now() };
-    if (Date.now() - attempt.since > 15 * 60 * 1000) {
-      attempt.count = 0;
-      attempt.since = Date.now();
-    }
-    if (attempt.count >= 10) return json(res, 429, { detail: 'Too many login attempts. Try again in 15 minutes.' });
-    const body = await readJson(req, 16 * 1024);
-    const submitted = typeof body.password === 'string' ? body.password : '';
-    if (!safeEqual(submitted, APP_PASSWORD)) {
-      attempt.count += 1;
-      loginAttempts.set(ip, attempt);
-      return json(res, 401, { detail: 'That password is not correct.' });
-    }
-    loginAttempts.delete(ip);
-    return json(res, 200, { ok: true }, { 'Set-Cookie': createSession(req) });
-  }
-
-  if (pathname === '/api/logout' && req.method === 'POST') {
-    return json(res, 200, { ok: true }, { 'Set-Cookie': clearSession(req) });
   }
 
   if (pathname === '/api/health' && req.method === 'GET') {
@@ -345,7 +247,7 @@ async function handleApi(req, res, pathname) {
   }
 
   if (pathname === '/api/models' && req.method === 'GET') {
-    if (!requireAuth(req, res)) return;
+
     try {
       return json(res, 200, await listModels());
     } catch (error) {
@@ -354,7 +256,7 @@ async function handleApi(req, res, pathname) {
   }
 
   if (pathname === '/api/chat' && req.method === 'POST') {
-    if (!requireAuth(req, res)) return;
+
     return handleChat(req, res);
   }
 
