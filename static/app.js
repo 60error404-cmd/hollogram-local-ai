@@ -40,6 +40,11 @@ let expression = 'neutral';
 let recognition = null;
 let voices = [];
 let speechRequestId = 0;
+let activeChatAbortController = null;
+let liveTranscriptText = '';
+let liveTranscriptRow = null;
+let liveTranscriptParagraph = null;
+let liveTranscriptMeta = null;
 let renderer, scene, camera, head, torso, mouth, coreGlow, coreLight, defaultSpeechVoice = null;
 let eyes = [], brows = [];
 const clock = new THREE.Clock();
@@ -84,11 +89,12 @@ function addMessage(role, text) {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
-async function streamChat(messages, onToken) {
+async function streamChat(messages, onToken, signal) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, temperature: 0.35 })
+    body: JSON.stringify({ messages, temperature: 0.35 }),
+    signal
   });
   if (!response.ok) {
     let data = {};
@@ -180,15 +186,18 @@ function normalizeAssistantReply(reply, userMessage) {
   return answer;
 }
 
-async function sendMessage(text) {
+async function sendMessage(text, options = {}) {
   const clean = text.trim();
   if (!clean || busy) return;
-  addMessage('user', clean);
+  if (!options.userBubbleReady) addMessage('user', clean);
   conversation.push({ role: 'user', content: clean });
   if (conversation.length > 25) conversation = [conversation[0], ...conversation.slice(-24)];
   input.value = '';
   resizeInput();
   busy = true;
+  const requestController = new AbortController();
+  activeChatAbortController = requestController;
+  updateStopButtons();
   $('sendBtn').disabled = true;
   $('thinkingBar').classList.remove('hidden');
   setExpression('thinking');
@@ -197,7 +206,7 @@ async function sendMessage(text) {
   try {
     // Hold raw tokens until the final reply has been checked for greetings and echoes.
     // This prevents a repeated "Hello" or a copy of the user's text flashing in the chat.
-    const result = await streamChat(conversation.slice(-24), () => {});
+    const result = await streamChat(conversation.slice(-24), () => {}, requestController.signal);
     if (result.model) activeModel.textContent = result.model + (result.modelSource === 'auto' ? ' · AUTO' : ' · CONFIG');
     // Normalize once, then use the same final answer for chat history, display and TTS.
     const finalReply = normalizeAssistantReply(result.reply, clean);
@@ -207,13 +216,21 @@ async function sendMessage(text) {
     if ($('speakReplies').checked) speak(finalReply);
     else setTimeout(() => setExpression('neutral'), 1000);
   } catch (error) {
-    replyElement.textContent = 'I could not complete the Ollama request: ' + error.message;
-    setExpression('concerned');
-    toast(error.message);
+    if (error && error.name === 'AbortError') {
+      replyElement.closest('.message-row')?.remove();
+      setExpression('neutral');
+      toast('Answer stopped.');
+    } else {
+      replyElement.textContent = 'I could not complete the Ollama request: ' + error.message;
+      setExpression('concerned');
+      toast(error.message);
+    }
   } finally {
     busy = false;
+    if (activeChatAbortController === requestController) activeChatAbortController = null;
     $('sendBtn').disabled = false;
     $('thinkingBar').classList.add('hidden');
+    updateStopButtons();
   }
 }
 $('chatForm').addEventListener('submit', event => {
@@ -270,10 +287,16 @@ function initSpeech() {
         if (event.results[i].isFinal) finalText += transcript;
         else interim += transcript;
       }
-      if (interim) $('micLabel').textContent = interim.trim().slice(0, 25).toUpperCase();
+      const visibleTranscript = finalText.trim() || interim.trim();
+      if (visibleTranscript) {
+        $('micLabel').textContent = visibleTranscript;
+        updateLiveTranscript(visibleTranscript);
+      }
       if (finalText.trim()) {
+        const committedText = finalText.trim();
+        commitLiveTranscript(committedText);
         $('micLabel').textContent = 'SENDING…';
-        voiceCommand(finalText.trim());
+        voiceCommand(committedText, { userBubbleReady: true });
       }
     };
     recognition.onnomatch = () => {
@@ -308,8 +331,59 @@ function initSpeech() {
   loadVoices();
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = loadVoices;
 }
+function updateLiveTranscript(text) {
+  liveTranscriptText = String(text || '').trim();
+  if (!liveTranscriptText) return;
+
+  if (!liveTranscriptRow) {
+    liveTranscriptRow = document.createElement('div');
+    liveTranscriptRow.className = 'message-row user voice-transcript-live';
+    const content = document.createElement('div');
+    content.className = 'message-content';
+    liveTranscriptMeta = document.createElement('div');
+    liveTranscriptMeta.className = 'message-meta';
+    liveTranscriptMeta.textContent = 'YOU · LISTENING';
+    liveTranscriptParagraph = document.createElement('p');
+    content.append(liveTranscriptMeta, liveTranscriptParagraph);
+    liveTranscriptRow.append(content);
+    messagesEl.append(liveTranscriptRow);
+  }
+
+  liveTranscriptParagraph.textContent = liveTranscriptText;
+  liveTranscriptRow.title = liveTranscriptText;
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  syncHoloListenButton();
+}
+function commitLiveTranscript(text) {
+  const finalText = String(text || '').trim();
+  if (!finalText) {
+    clearLiveTranscript();
+    return false;
+  }
+  if (!liveTranscriptRow) updateLiveTranscript(finalText);
+  liveTranscriptParagraph.textContent = finalText;
+  liveTranscriptMeta.textContent = 'YOU';
+  liveTranscriptRow.classList.remove('voice-transcript-live');
+  liveTranscriptRow.removeAttribute('title');
+  liveTranscriptRow = null;
+  liveTranscriptParagraph = null;
+  liveTranscriptMeta = null;
+  liveTranscriptText = '';
+  syncHoloListenButton();
+  return true;
+}
+function clearLiveTranscript() {
+  if (liveTranscriptRow) liveTranscriptRow.remove();
+  liveTranscriptRow = null;
+  liveTranscriptParagraph = null;
+  liveTranscriptMeta = null;
+  liveTranscriptText = '';
+  syncHoloListenButton();
+}
+
 function resetListeningUi() {
   listening = false;
+  clearLiveTranscript();
   $('micBtn').classList.remove('listening');
   $('micLabel').textContent = 'TAP TO SPEAK';
   syncHoloListenButton();
@@ -358,8 +432,11 @@ function syncHoloListenButton() {
   button.classList.toggle('listening', active);
   button.setAttribute('aria-pressed', String(active));
   button.setAttribute('aria-label', active ? 'Stop listening' : 'Start listening');
-  button.textContent = recognitionStarting ? 'STARTING…' : listening ? 'STOP' : 'LISTEN';
+  const liveText = listening && liveTranscriptText ? liveTranscriptText : '';
+  button.textContent = recognitionStarting ? 'STARTING…' : liveText || (listening ? 'LISTENING…' : 'LISTEN');
+  button.title = liveText || (active ? 'Tap to stop listening' : 'Tap to start listening');
 }
+
 function toggleListening() {
   unlockSpeech();
   if (listening || recognitionStarting) stopListening();
@@ -403,9 +480,9 @@ function stopListening() {
   recognitionStarting = false;
   resetListeningUi();
 }
-function voiceCommand(text) {
+function voiceCommand(text, options = {}) {
   const command = text.toLowerCase().replace(/[.!?]/g, '').trim();
-  if (/^(stop|stop talking|be quiet|silence)$/.test(command)) { stopSpeech(); return toast('Voice stopped.'); }
+  if (/^(stop|stop talking|be quiet|silence)$/.test(command)) { stopAnswer(); return; }
   if (/^(go |switch to |turn on )?(hologram|hologram mode)$/.test(command)) { setMode('holo'); return toast('Hologram mode on.'); }
   if (/^(normal mode|3d mode|regular view)$/.test(command)) { setMode('3d'); return toast('3D view on.'); }
   if (/^(full screen|fullscreen|go fullscreen)$/.test(command)) return toggleFullscreen();
@@ -413,7 +490,7 @@ function voiceCommand(text) {
   if (/^(clear chat|clear conversation)$/.test(command)) return $('clearBtn').click();
   if (/^(mute|mute voice|turn off voice)$/.test(command)) { $('speakReplies').checked = false; stopSpeech(); return toast('Spoken replies muted.'); }
   if (/^(unmute|enable voice|turn on voice)$/.test(command)) { $('speakReplies').checked = true; return toast('Spoken replies enabled.'); }
-  sendMessage(text);
+  sendMessage(text, options);
 }
 function prepareSpeechText(value) {
   return String(value || '')
@@ -472,6 +549,7 @@ function speak(text) {
   const finish = () => {
     if (job !== speechRequestId) return;
     speaking = false;
+    updateStopButtons();
     $('avatarState').textContent = listening ? 'Listening to you' : 'Ready to talk';
     if (!listening) setExpression('neutral');
   };
@@ -522,6 +600,26 @@ function speak(text) {
   speakNext();
   return true;
 }
+function updateStopButtons() {
+  const enabled = busy || speaking;
+  ['chatStopBtn', 'holoStopBtn', 'stopVoiceBtn'].forEach(id => {
+    const button = $(id);
+    if (button) button.disabled = !enabled;
+  });
+}
+function stopAnswer() {
+  const wasGenerating = Boolean(activeChatAbortController);
+  const wasSpeaking = speaking;
+  if (activeChatAbortController) activeChatAbortController.abort();
+  stopSpeech();
+  updateStopButtons();
+  if (!wasGenerating) {
+    toast(wasSpeaking ? 'Spoken answer stopped.' : 'No answer is currently playing.');
+  }
+}
+$('chatStopBtn').addEventListener('click', stopAnswer);
+$('holoStopBtn').addEventListener('click', stopAnswer);
+
 function stopSpeech() {
   speechRequestId += 1;
   if ('speechSynthesis' in window) {
@@ -531,6 +629,7 @@ function stopSpeech() {
     } catch {}
   }
   speaking = false;
+  updateStopButtons();
   if (!listening) $('avatarState').textContent = 'Ready to talk';
   if (expression === 'speaking') setExpression('neutral');
 }
