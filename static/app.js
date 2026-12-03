@@ -564,75 +564,78 @@ function initAvatar() {
   }
   animate();
 }
+function getHologramLayout(width, height) {
+  const w = Math.max(1, Number(width) || 1);
+  const h = Math.max(1, Number(height) || 1);
+
+  // Each top/bottom face keeps the screen's aspect ratio. Left/right are the
+  // same frame rotated by 90 degrees. These two limits guarantee:
+  //   2 * sideWidth <= screenWidth
+  //   topHeight <= the vertical gap before each side face
+  const faceScale = Math.min(
+    0.42,
+    w / (2 * h),
+    h / (w + 2 * h)
+  ) * 0.98;
+
+  const topWidth = w * faceScale;
+  const topHeight = h * faceScale;
+  const sideWidth = h * faceScale;
+  const sideHeight = w * faceScale;
+
+  return {
+    width: w,
+    height: h,
+    scale: faceScale,
+    faces: {
+      'holo-top': {
+        width: topWidth, height: topHeight,
+        left: (w - topWidth) / 2, top: 0
+      },
+      'holo-right': {
+        width: sideWidth, height: sideHeight,
+        left: w - sideWidth, top: (h - sideHeight) / 2
+      },
+      'holo-bottom': {
+        width: topWidth, height: topHeight,
+        left: (w - topWidth) / 2, top: h - topHeight
+      },
+      'holo-left': {
+        width: sideWidth, height: sideHeight,
+        left: 0, top: (h - sideHeight) / 2
+      }
+    }
+  };
+}
+
 function resizeAvatar() {
   if (!renderer) return;
   const rect = stage.getBoundingClientRect();
   const w = Math.max(1, rect.width), h = Math.max(1, rect.height);
   renderer.setSize(w, h, false);
+
+  // Keep the avatar's apparent scale consistent between phone, tablet and PC.
   camera.aspect = w / h;
-  camera.position.z = w / h < .72 ? 8.3 : w / h > 1.5 ? 7.2 : 7.6;
+  camera.position.z = 8.3;
   camera.updateProjectionMatrix();
 
-  // Adapt the four reflection windows to the stage ratio. Side faces swap
-  // width/height and stay in their own lanes so no faces collide.
-  const crossGapLimit = Math.max(w / (w + 2 * h), h / (2 * h + w)) - .012;
-  const faceScale = Math.min(.42, w / (2 * h), .64 * h / w, crossGapLimit);
-  const topWidth = w * faceScale;
-  const topHeight = h * faceScale;
-  const sideWidth = h * faceScale;
-  const sideHeight = w * faceScale;
+  const layout = getHologramLayout(w, h);
   const dpr = Math.min(devicePixelRatio || 1, 1.5);
-  const faces = {
-    'holo-top': { width: topWidth, height: topHeight, x: w / 2, y: topHeight / 2 },
-    'holo-right': { width: sideWidth, height: sideHeight, x: w - sideWidth / 2, y: h / 2 },
-    'holo-bottom': { width: topWidth, height: topHeight, x: w / 2, y: h - topHeight / 2 },
-    'holo-left': { width: sideWidth, height: sideHeight, x: sideWidth / 2, y: h / 2 }
-  };
   holoCopies.forEach(copy => {
-    const name = Object.keys(faces).find(key => copy.classList.contains(key));
-    const face = faces[name];
+    const name = ['holo-top', 'holo-right', 'holo-bottom', 'holo-left']
+      .find(faceName => copy.classList.contains(faceName));
+    const face = layout.faces[name];
     if (!face) return;
+
     copy.style.width = face.width + 'px';
     copy.style.height = face.height + 'px';
-    copy.style.left = (face.x - face.width / 2) + 'px';
-    copy.style.top = (face.y - face.height / 2) + 'px';
+    copy.style.left = face.left + 'px';
+    copy.style.top = face.top + 'px';
     copy.style.right = 'auto';
     copy.style.bottom = 'auto';
     copy.style.transform = 'none';
     copy.width = Math.max(1, Math.round(face.width * dpr));
     copy.height = Math.max(1, Math.round(face.height * dpr));
-  });
-}
-function drawHologramFaces() {
-  if (mode !== 'holo' || $('holoCanvases').classList.contains('hidden')) return;
-  const sourceWidth = canvas.width;
-  const sourceHeight = canvas.height;
-  if (!sourceWidth || !sourceHeight) return;
-
-  // Rotate the image inside an equal-sized frame and scale-to-fit. This avoids
-  // stretching the side views when their orientation changes.
-  const rotations = {
-    'holo-top': Math.PI,
-    'holo-right': -Math.PI / 2,
-    'holo-bottom': 0,
-    'holo-left': Math.PI / 2
-  };
-  holoCopies.forEach(copy => {
-    const ctx = copy.getContext('2d');
-    if (!ctx || !copy.width || !copy.height) return;
-    const face = Object.keys(rotations).find(name => copy.classList.contains(name));
-    const angle = rotations[face] || 0;
-    const quarterTurn = Math.abs(Math.sin(angle)) > .5;
-    const scale = quarterTurn
-      ? Math.min(copy.width / sourceHeight, copy.height / sourceWidth)
-      : Math.min(copy.width / sourceWidth, copy.height / sourceHeight);
-    ctx.clearRect(0, 0, copy.width, copy.height);
-    ctx.save();
-    ctx.translate(copy.width / 2, copy.height / 2);
-    ctx.rotate(angle);
-    ctx.scale(scale, scale);
-    ctx.drawImage(canvas, -sourceWidth / 2, -sourceHeight / 2);
-    ctx.restore();
   });
 }
 function setExpression(next) {
