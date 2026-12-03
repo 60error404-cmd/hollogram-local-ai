@@ -94,17 +94,20 @@ async function main() {
     if (!homepage.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('Homepage must revalidate so clients receive current app assets.');
     }
-    if (!html.includes('/app.js?v=robotic-avatar-2') || !html.includes('/style.css?v=robotic-avatar-2')) {
+    if (!html.includes('/app.js?v=holo-layout-listen-3') || !html.includes('/style.css?v=holo-layout-listen-3')) {
       throw new Error('Homepage is missing the current versioned app assets.');
     }
 
-    const appScript = await fetch(baseUrl + '/app.js?v=robotic-avatar-2');
+    if (!html.includes('id="holoListenBtn"')) throw new Error('Hologram listening button is missing.');
+
+    const appScript = await fetch(baseUrl + '/app.js?v=holo-layout-listen-3');
     const appSource = await appScript.text();
     if (!appScript.ok || !appScript.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('App script is not configured for cache revalidation.');
     }
-    if (!appSource.includes('Procedural holographic android') || !appSource.includes('function prepareSpeechText')) {
-      throw new Error('Current android avatar or speech-cleanup code is missing.');
+    if (!appSource.includes('Procedural holographic android') || !appSource.includes('function prepareSpeechText') ||
+        !appSource.includes('function syncHoloListenButton') || !appSource.includes('copyWidth = side ? h * .42 : w * .42')) {
+      throw new Error('Current avatar, speech cleanup, or hologram listening/layout code is missing.');
     }
 
     const status = await fetch(baseUrl + '/api/status');
