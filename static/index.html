@@ -12,21 +12,7 @@
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-  <div id="loginScreen" class="login-screen hidden">
-    <div class="login-card">
-      <div class="brand-mark">H<span>✦</span></div>
-      <p class="eyebrow">LOCAL INTELLIGENCE · PRIVATE BY DESIGN</p>
-      <h1>Unlock Holo</h1>
-      <p class="muted">Enter the app password configured on the computer running Ollama.</p>
-      <form id="loginForm">
-        <input id="passwordInput" type="password" placeholder="App password" autocomplete="current-password" required>
-        <button class="primary-btn" type="submit">Enter assistant <span>→</span></button>
-      </form>
-      <p id="loginError" class="error-text"></p>
-    </div>
-  </div>
-
-  <main id="appShell" class="app-shell hidden">
+  <main id="appShell" class="app-shell">
     <header class="topbar">
       <div class="brand-lockup">
         <div class="brand-mark small">H<span>✦</span></div>
@@ -35,8 +21,7 @@
       <div class="top-actions">
         <div class="connection-pill"><i></i><span id="connectionLabel">Connecting to Ollama</span></div>
         <div id="activeModel" class="model-pill" aria-live="polite">Detecting Ollama model…</div>
-        <button id="logoutBtn" class="icon-btn" title="Lock assistant" aria-label="Lock assistant">⏻</button>
-      </div>
+</div>
     </header>
 
     <section class="workspace">
