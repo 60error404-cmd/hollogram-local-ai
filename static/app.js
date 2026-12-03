@@ -494,8 +494,8 @@ function setExpression(next) {
   if (!mouth) return;
   const browTilt = next === 'concerned' ? .23 : next === 'surprised' ? -.18 : 0;
   brows.forEach((brow, i) => { brow.rotation.z = i ? browTilt : -browTilt; });
-  const shapes = { happy: [.2, .055], concerned: [.14, .018], speaking: [.17, .08], listening: [.145, .018], thinking: [.12, .018] };
-  const shape = shapes[next] || [.16, .025];
+  const shapes = { happy: [.14, .022], concerned: [.11, .012], speaking: [.115, .02], listening: [.115, .012], thinking: [.09, .012] };
+  const shape = shapes[next] || [.115, .014];
   mouth.scale.set(shape[0], shape[1], .05);
 }
 function animate() {
@@ -511,8 +511,8 @@ function animate() {
   if (coreLight) coreLight.intensity = 1.35 + Math.sin(t * 2.1) * .35;
   const blink = (t % 4.7 > 4.55 && t % 4.7 < 4.68) ? .12 : 1;
   eyes.forEach(eye => { eye.scale.y = blink; });
-  if (expression === 'speaking') mouth.scale.y = .025 + Math.abs(Math.sin(t * 12)) * .105;
-  else if (expression === 'happy') mouth.scale.y = .045 + Math.sin(t * 2) * .008;
+  if (expression === 'speaking') mouth.scale.y = .012 + Math.abs(Math.sin(t * 12)) * .035;
+  else if (expression === 'happy') mouth.scale.y = .018 + Math.sin(t * 2) * .004;
   renderer.render(scene, camera);
   if (mode === 'holo' && !$('holoCanvases').classList.contains('hidden')) {
     holoCopies.forEach(copy => {
