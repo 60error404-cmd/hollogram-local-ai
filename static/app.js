@@ -363,19 +363,19 @@ function voiceCommand(text) {
 }
 function prepareSpeechText(value) {
   return String(value || '')
-    // Keep readable link labels, but never read raw URLs or code/emoji decorations.
-    .replace(/```[\\s\\S]*?```/g, ' ')
-    .replace(/!\\[[^\\]]*\\]\\([^)]+\\)/g, ' ')
-    .replace(/\\[([^\\]]+)\\]\\(https?:\\/\\/[^)]+\\)/g, '$1')
-    .replace(/https?:\\/\\/\\S+/g, ' ')
-    .replace(/[#*0-9]\\uFE0F?\\u20E3/gu, ' ')
-    .replace(/[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicator}\\uFE0F\\u200D\\u{E0020}-\\u{E007F}]/gu, ' ')
-    .replace(/[`*_~#>|]/g, ' ')
-    .replace(/^\\s*[-+]\\s+/gm, ' ')
-    .replace(/[ \\t]+/g, ' ')
-    .replace(/\\s*\\n+\\s*/g, '. ')
-    .replace(/\\s+([,.;:!?])/g, '$1')
-    .replace(/([.!?])\\1+/g, '$1')
+    // Preserve readable link labels, but skip raw URLs, code and emoji decorations.
+    .replace(/`{3}[\s\S]*?`{3}/g, ' ')
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, ' ')
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, '$1')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[#*0-9]\uFE0F?\u20E3/gu, ' ')
+    .replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\uFE0F\u200D\u{E0020}-\u{E007F}]/gu, ' ')
+    .replace(/[*_~#>|]/g, ' ')
+    .replace(/^\s*[-+]\s+/gm, ' ')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\s*\n+\s*/g, '. ')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/([.!?])\1+/g, '$1')
     .trim();
 }
 function speak(text) {
