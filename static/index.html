@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=holo-submission-fix-9">
+  <link rel="stylesheet" href="/style.css?v=holo-live-transcript-stop-10">
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -41,6 +41,7 @@
           <div id="holoHint" class="holo-hint hidden"><span class="hint-icon">◇</span> Place your clear 4-sided pyramid at the centre of the screen</div>
           <button id="holoExitBtn" class="holo-corner-btn holo-exit-btn" type="button" aria-label="Exit hologram mode and return to 3D" title="Return to 3D">3D</button>
           <button id="holoListenBtn" class="holo-corner-btn holo-listen-btn" type="button" aria-label="Start listening" aria-pressed="false">LISTEN</button>
+          <button id="holoStopBtn" class="holo-corner-btn holo-stop-btn" type="button" disabled>STOP</button>
           <div class="stage-controls">
             <button id="mode3dBtn" class="mode-btn active" type="button">3D VIEW</button>
             <button id="modeHoloBtn" class="mode-btn" type="button">◇ HOLOGRAM</button>
@@ -56,7 +57,10 @@
       <section class="chat-column">
         <div class="chat-heading">
           <div><p class="eyebrow">CONVERSATION</p><h2>Talk to Holo<span class="heading-star">✦</span></h2></div>
-          <button id="clearBtn" class="text-btn" type="button">Clear chat</button>
+          <div class="chat-heading-actions">
+            <button id="chatStopBtn" class="answer-stop-btn" type="button" disabled>STOP</button>
+            <button id="clearBtn" class="text-btn" type="button">Clear chat</button>
+          </div>
         </div>
         <div id="chatMessages" class="chat-messages" aria-live="polite">
           <div class="welcome-message">
@@ -83,6 +87,6 @@
     <footer class="app-footer"><span>HOLO // LOCAL AI</span><span>Your prompts are sent to your own Ollama server.</span><button id="stopVoiceBtn" type="button">Stop voice</button></footer>
   </main>
   <div id="toast" class="toast" role="status"></div>
-  <script type="module" src="/app.js?v=holo-submission-fix-9"></script>
+  <script type="module" src="/app.js?v=holo-live-transcript-stop-10"></script>
 </body>
 </html>
