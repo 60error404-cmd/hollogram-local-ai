@@ -138,22 +138,21 @@ async function streamChat(messages, onToken) {
 }
 
 function isDirectGreeting(text) {
-  return /^(?:hi|hello|hey|howdy|good morning|good afternoon|good evening)[.!?\\s]*$/i.test(String(text || '').trim());
+  return /^(?:hi|hello|hey|howdy|good morning|good afternoon|good evening)[.!?\s]*$/i.test(String(text || '').trim());
 }
 function normalizeAssistantReply(reply, userMessage) {
-  const original = String(reply || '').trim();
   const userText = String(userMessage || '').trim();
-  let answer = original.replace(/^\\s*(?:assistant|holo)\\s*:\\s*/i, '').trim();
+  let answer = String(reply || '').trim().replace(/^\s*(?:assistant|holo)\s*:\s*/i, '');
   if (!isDirectGreeting(userText)) {
-    answer = answer.replace(/^(?:hello|hi|hey|greetings|howdy)(?:\\s+there)?[\\s,!.:-]*/i, '').trim();
+    answer = answer.replace(/^(?:hello|hi|hey|greetings|howdy)(?:\s+there)?[\s,!.:-]*/i, '').trim();
   }
-  answer = answer.replace(/^(?:you said|you wrote|your message was)\\s*[:,]?\\s*/i, '').trim();
+  answer = answer.replace(/^(?:you said|you wrote|your message was)\s*[:,]?\s*/i, '').trim();
 
   const comparable = value => String(value || '')
     .toLowerCase()
-    .replace(/https?:\\/\\/\\S+/g, ' ')
-    .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/https?:\/\/\S+/g, ' ')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
   const userNormalized = comparable(userText);
   const answerNormalized = comparable(answer);
@@ -435,7 +434,7 @@ function prepareSpeechText(value) {
     .trim();
 }
 function splitSpeechIntoChunks(text, maxLength = 180) {
-  const words = String(text || '').split(/\\s+/).filter(Boolean);
+  const words = String(text || '').split(/\s+/).filter(Boolean);
   const chunks = [];
   let current = '';
   for (const word of words) {
