@@ -638,6 +638,38 @@ function resizeAvatar() {
     copy.height = Math.max(1, Math.round(face.height * dpr));
   });
 }
+function drawHologramFaces() {
+  if (mode !== 'holo' || $('holoCanvases').classList.contains('hidden')) return;
+  const sourceWidth = canvas.width;
+  const sourceHeight = canvas.height;
+  if (!sourceWidth || !sourceHeight) return;
+
+  const rotations = {
+    'holo-top': Math.PI,
+    'holo-right': -Math.PI / 2,
+    'holo-bottom': 0,
+    'holo-left': Math.PI / 2
+  };
+  holoCopies.forEach(copy => {
+    const ctx = copy.getContext('2d');
+    if (!ctx || !copy.width || !copy.height) return;
+    const name = Object.keys(rotations).find(faceName => copy.classList.contains(faceName));
+    const angle = rotations[name] || 0;
+    const quarterTurn = Math.abs(Math.sin(angle)) > 0.5;
+    const scale = quarterTurn
+      ? Math.min(copy.width / sourceHeight, copy.height / sourceWidth)
+      : Math.min(copy.width / sourceWidth, copy.height / sourceHeight);
+
+    ctx.clearRect(0, 0, copy.width, copy.height);
+    ctx.save();
+    ctx.translate(copy.width / 2, copy.height / 2);
+    ctx.rotate(angle);
+    ctx.scale(scale, scale);
+    ctx.drawImage(canvas, -sourceWidth / 2, -sourceHeight / 2);
+    ctx.restore();
+  });
+}
+
 function setExpression(next) {
   expression = next;
   $('expressionLabel').textContent = ({
