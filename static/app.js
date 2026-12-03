@@ -30,7 +30,7 @@ const activeModel = $('activeModel');
 const messagesEl = $('chatMessages');
 const input = $('messageInput');
 
-let conversation = [{ role: 'system', content: 'You are Holo, a friendly, warm, helpful voice assistant. Speak naturally and conversationally. Keep spoken replies clear and concise unless the user asks for detail.' }];
+let conversation = [{ role: 'system', content: 'You are Holo, a helpful conversational AI assistant. Answer the actual intent of the latest user message directly. Do not repeat, quote, narrate, or paraphrase the user message unless they explicitly ask you to. Do not begin with Hello, Hi, Hey, greetings, or a self-introduction unless the user is explicitly greeting you. Avoid generic openers and filler. Give a useful answer in a natural tone; ask one focused question only when essential information is missing. Never claim to have heard or seen something unless it was actually provided.' }];
 let busy = false;
 let listening = false;
 let recognitionStarting = false;
@@ -39,6 +39,7 @@ let mode = '3d';
 let expression = 'neutral';
 let recognition = null;
 let voices = [];
+let speechRequestId = 0;
 let renderer, scene, camera, head, torso, mouth, coreGlow, coreLight, defaultSpeechVoice = null;
 let eyes = [], brows = [];
 const clock = new THREE.Clock();
@@ -87,7 +88,7 @@ async function streamChat(messages, onToken) {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ messages, temperature: 0.7 })
+    body: JSON.stringify({ messages, temperature: 0.35 })
   });
   if (!response.ok) {
     let data = {};
@@ -136,6 +137,50 @@ async function streamChat(messages, onToken) {
   return result;
 }
 
+function isDirectGreeting(text) {
+  return /^(?:hi|hello|hey|howdy|good morning|good afternoon|good evening)[.!?\\s]*$/i.test(String(text || '').trim());
+}
+function normalizeAssistantReply(reply, userMessage) {
+  const original = String(reply || '').trim();
+  const userText = String(userMessage || '').trim();
+  let answer = original.replace(/^\\s*(?:assistant|holo)\\s*:\\s*/i, '').trim();
+  if (!isDirectGreeting(userText)) {
+    answer = answer.replace(/^(?:hello|hi|hey|greetings|howdy)(?:\\s+there)?[\\s,!.:-]*/i, '').trim();
+  }
+  answer = answer.replace(/^(?:you said|you wrote|your message was)\\s*[:,]?\\s*/i, '').trim();
+
+  const comparable = value => String(value || '')
+    .toLowerCase()
+    .replace(/https?:\\/\\/\\S+/g, ' ')
+    .replace(/[^\\p{L}\\p{N}\\s]/gu, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim();
+  const userNormalized = comparable(userText);
+  const answerNormalized = comparable(answer);
+  const userWords = userNormalized ? userNormalized.split(' ') : [];
+  const answerWords = answerNormalized ? answerNormalized.split(' ') : [];
+
+  if (!isDirectGreeting(userText) && userNormalized &&
+      (answerNormalized === userNormalized || answerNormalized.startsWith(userNormalized))) {
+    return 'I understood. What would you like me to help you with?';
+  }
+  if (!isDirectGreeting(userText) && userWords.length >= 6 && answerWords.length >= 6) {
+    const matched = userWords.filter(word => answerWords.includes(word)).length;
+    const overlap = matched / userWords.length;
+    const lengthRatio = answerWords.length / userWords.length;
+    if (overlap >= 0.94 && lengthRatio >= 0.85 && lengthRatio <= 1.3) {
+      return 'I understood. What would you like me to help you with?';
+    }
+  }
+
+  if (!answer) {
+    return isDirectGreeting(userText)
+      ? 'Hi! What can I help you with?'
+      : 'What would you like me to help you with?';
+  }
+  return answer;
+}
+
 async function sendMessage(text) {
   const clean = text.trim();
   if (!clean || busy) return;
@@ -156,9 +201,12 @@ async function sendMessage(text) {
       messagesEl.scrollTop = messagesEl.scrollHeight;
     });
     if (result.model) activeModel.textContent = result.model + (result.modelSource === 'auto' ? ' · AUTO' : ' · CONFIG');
-    conversation.push({ role: 'assistant', content: result.reply });
+    // Normalize once, then use the same final answer for chat history, display and TTS.
+    const finalReply = normalizeAssistantReply(result.reply, clean);
+    replyElement.textContent = finalReply;
+    conversation.push({ role: 'assistant', content: finalReply });
     setExpression('happy');
-    if ($('speakReplies').checked) speak(result.reply);
+    if ($('speakReplies').checked) speak(finalReply);
     else setTimeout(() => setExpression('neutral'), 1000);
   } catch (error) {
     replyElement.textContent = 'I could not complete the Ollama request: ' + error.message;
@@ -172,6 +220,7 @@ async function sendMessage(text) {
 }
 $('chatForm').addEventListener('submit', event => {
   event.preventDefault();
+  unlockSpeech();
   sendMessage(input.value);
 });
 input.addEventListener('keydown', event => {
@@ -251,8 +300,12 @@ function initSpeech() {
     };
   } else {
     $('micBtn').disabled = true;
+    $('holoListenBtn').disabled = true;
     $('micLabel').textContent = 'VOICE NOT SUPPORTED';
-    toast('Speech recognition is not supported in this browser. Try Chrome or Edge; text chat still works.');
+    $('holoListenBtn').textContent = 'UNAVAILABLE';
+    $('micBtn').title = 'Use Chrome or Edge for browser speech recognition.';
+    $('holoListenBtn').title = 'Use Chrome or Edge for browser speech recognition.';
+    toast('Microphone speech recognition is not available in this browser. Open Holo in Chrome or Edge; text chat still works.');
   }
   loadVoices();
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = loadVoices;
@@ -310,6 +363,7 @@ function syncHoloListenButton() {
   button.textContent = recognitionStarting ? 'STARTING…' : listening ? 'STOP' : 'LISTEN';
 }
 function toggleListening() {
+  unlockSpeech();
   if (listening || recognitionStarting) stopListening();
   else startListening();
 }
@@ -380,42 +434,115 @@ function prepareSpeechText(value) {
     .replace(/([.!?])\1+/g, '$1')
     .trim();
 }
+function splitSpeechIntoChunks(text, maxLength = 180) {
+  const words = String(text || '').split(/\\s+/).filter(Boolean);
+  const chunks = [];
+  let current = '';
+  for (const word of words) {
+    const next = current ? current + ' ' + word : word;
+    if (next.length > maxLength && current) {
+      chunks.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+function unlockSpeech() {
+  if (!('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.resume();
+  } catch {}
+}
 function speak(text) {
-  if (!('speechSynthesis' in window)) return toast('Text-to-speech is not supported.');
+  if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    toast('This browser or device does not provide spoken output.');
+    return false;
+  }
   const cleanText = prepareSpeechText(text);
-  if (!cleanText) return;
+  if (!cleanText) return false;
+
   stopSpeech();
-  const utterance = new SpeechSynthesisUtterance(cleanText);
+  const job = speechRequestId;
+  const chunks = splitSpeechIntoChunks(cleanText);
   const selected = $('voiceSelect').value;
   const chosenVoice = selected && selected !== 'auto' ? voices[Number(selected)] : defaultSpeechVoice;
-  if (chosenVoice) {
-    utterance.voice = chosenVoice;
-    utterance.lang = chosenVoice.lang;
-  }
-  // A lower pitch and slightly slower, flatter delivery give installed voices a
-  // restrained synthetic/robotic character without changing the displayed reply.
-  utterance.rate = 0.92;
-  utterance.pitch = 0.72;
-  utterance.volume = 1;
-  utterance.onstart = () => {
-    speaking = true;
-    $('avatarState').textContent = 'Speaking to you';
-    setExpression('speaking');
-  };
-  utterance.onend = utterance.onerror = () => {
+  let index = 0;
+
+  const finish = () => {
+    if (job !== speechRequestId) return;
     speaking = false;
-    $('avatarState').textContent = 'Ready to talk';
-    setExpression('neutral');
+    $('avatarState').textContent = listening ? 'Listening to you' : 'Ready to talk';
+    if (!listening) setExpression('neutral');
   };
-  speechSynthesis.speak(utterance);
+
+  const speakNext = () => {
+    if (job !== speechRequestId) return;
+    if (index >= chunks.length) {
+      finish();
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(chunks[index++]);
+    utterance.lang = (chosenVoice && chosenVoice.lang) || navigator.language || 'en-US';
+    if (chosenVoice) utterance.voice = chosenVoice;
+    utterance.rate = 0.96;
+    utterance.pitch = 0.78;
+    utterance.volume = 1;
+    utterance.onstart = () => {
+      if (job !== speechRequestId) return;
+      speaking = true;
+      $('avatarState').textContent = 'Speaking to you';
+      setExpression('speaking');
+    };
+    utterance.onend = () => {
+      if (job === speechRequestId) speakNext();
+    };
+    utterance.onerror = event => {
+      if (job !== speechRequestId) return;
+      finish();
+      if (event.error !== 'canceled' && event.error !== 'interrupted') {
+        toast('Spoken output failed (' + (event.error || 'unknown error') + '). Press TEST VOICE to check your device audio.');
+      }
+    };
+
+    try {
+      speechSynthesis.resume();
+      speechSynthesis.speak(utterance);
+      // A few mobile speech engines remain paused immediately after cancel().
+      setTimeout(() => {
+        if (job === speechRequestId) speechSynthesis.resume();
+      }, 120);
+    } catch (error) {
+      finish();
+      toast('Could not start spoken output: ' + (error.message || 'Check your device speech settings.'));
+    }
+  };
+
+  speakNext();
+  return true;
 }
 function stopSpeech() {
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  speechRequestId += 1;
+  if ('speechSynthesis' in window) {
+    try {
+      speechSynthesis.cancel();
+      speechSynthesis.resume();
+    } catch {}
+  }
   speaking = false;
   if (!listening) $('avatarState').textContent = 'Ready to talk';
   if (expression === 'speaking') setExpression('neutral');
 }
-$('stopVoiceBtn').addEventListener('click', stopSpeech);
+$('testVoiceBtn').addEventListener('click', () => {
+  unlockSpeech();
+  if (speak('Voice test. Holo is ready to speak.')) {
+    toast('Voice test started. Check your device volume and selected speaker.');
+  }
+});
+
 
 // Hologram layout and fullscreen.
 $('mode3dBtn').addEventListener('click', () => setMode('3d'));
@@ -564,6 +691,14 @@ function initAvatar() {
   }
   animate();
 }
+function getHologramCameraDistance(aspect, fovDegrees = 31) {
+  const safeAspect = Math.max(0.05, Number(aspect) || 1);
+  const tangent = Math.tan((fovDegrees * Math.PI / 180) / 2);
+  const horizontalFit = 1.48 / (safeAspect * tangent);
+  const verticalFit = 2.2 / tangent;
+  return Math.max(8.3, horizontalFit, verticalFit);
+}
+
 function getHologramLayout(width, height) {
   const w = Math.max(1, Number(width) || 1);
   const h = Math.max(1, Number(height) || 1);
@@ -614,9 +749,13 @@ function resizeAvatar() {
   const w = Math.max(1, rect.width), h = Math.max(1, rect.height);
   renderer.setSize(w, h, false);
 
-  // Keep the avatar's apparent scale consistent between phone, tablet and PC.
+  // Fit the full avatar inside portrait phones as well as landscape tablets
+  // and PCs. The original fixed camera distance clipped the shoulders/body on
+  // tall, narrow screens before the four reflections were drawn.
   camera.aspect = w / h;
-  camera.position.z = 8.3;
+  const cameraTargetY = -0.58;
+  camera.position.set(0, cameraTargetY, getHologramCameraDistance(w / h, camera.fov));
+  camera.lookAt(0, cameraTargetY, 0);
   camera.updateProjectionMatrix();
 
   const layout = getHologramLayout(w, h);
