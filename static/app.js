@@ -34,7 +34,7 @@ let mode = '3d';
 let expression = 'neutral';
 let recognition = null;
 let voices = [];
-let renderer, scene, camera, head, torso, mouth;
+let renderer, scene, camera, head, torso, mouth, coreGlow, coreLight, defaultSpeechVoice = null;
 let eyes = [], brows = [];
 const clock = new THREE.Clock();
 
@@ -236,14 +236,38 @@ function initSpeech() {
   loadVoices();
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = loadVoices;
 }
+function chooseDefaultVoice() {
+  if (!voices.length) return null;
+  const language = (navigator.language || 'en-US').toLowerCase();
+  const languagePrefix = language.split('-')[0];
+  const sameLanguage = voices.filter(voice => (voice.lang || '').toLowerCase().startsWith(languagePrefix));
+  const englishVoices = voices.filter(voice => (voice.lang || '').toLowerCase().startsWith('en'));
+  const pool = sameLanguage.length ? sameLanguage : (englishVoices.length ? englishVoices : voices);
+  const masculineName = /\b(male|man|masculine|david|daniel|fred|guy|mark|james|thomas|oliver|aaron|ryan|arthur|george|matthew|andrew|christopher|liam|rishi|alex)\b/i;
+  const feminineName = /\b(female|woman|feminine|zira|aria|jenny|samantha|victoria|susan|hazel|sonia|ava|eva|emma|libby|michelle|joanna|kendra|tessa)\b/i;
+  const masculine = pool.filter(voice => masculineName.test(voice.name || ''));
+  const candidates = masculine.length ? masculine : pool.filter(voice => !feminineName.test(voice.name || ''));
+  const choices = candidates.length ? candidates : pool;
+  return choices.slice().sort((a, b) => {
+    const score = voice => {
+      const voiceLanguage = (voice.lang || '').toLowerCase();
+      return (voiceLanguage === language ? 30 : 0) + (voice.default ? 4 : 0) + (voice.localService ? 2 : 0);
+    };
+    return score(b) - score(a);
+  })[0] || null;
+}
 function loadVoices() {
   if (!('speechSynthesis' in window)) return;
   voices = speechSynthesis.getVoices();
+  defaultSpeechVoice = chooseDefaultVoice();
   const select = $('voiceSelect');
-  const selected = select.value;
-  select.innerHTML = '<option value="">System voice</option>';
-  voices.forEach((voice, i) => select.add(new Option(`${voice.name} · ${voice.lang}`, String(i))));
-  if (selected) select.value = selected;
+  const previous = select.value;
+  select.innerHTML = '';
+  const autoLabel = defaultSpeechVoice ? 'Auto · ' + defaultSpeechVoice.name : 'Auto · system voice';
+  select.add(new Option(autoLabel, 'auto'));
+  voices.forEach((voice, i) => select.add(new Option(voice.name + ' · ' + voice.lang, String(i))));
+  if (previous && previous !== 'auto' && voices[Number(previous)]) select.value = previous;
+  else select.value = 'auto';
 }
 $('micBtn').addEventListener('click', () => {
   if (!recognition) return toast('Speech recognition is unavailable in this browser.');
@@ -278,9 +302,13 @@ function speak(text) {
   stopSpeech();
   const utterance = new SpeechSynthesisUtterance(text);
   const selected = $('voiceSelect').value;
-  if (selected !== '' && voices[Number(selected)]) utterance.voice = voices[Number(selected)];
-  utterance.rate = 1.02;
-  utterance.pitch = 1.04;
+  const chosenVoice = selected && selected !== 'auto' ? voices[Number(selected)] : defaultSpeechVoice;
+  if (chosenVoice) {
+    utterance.voice = chosenVoice;
+    utterance.lang = chosenVoice.lang;
+  }
+  utterance.rate = 1.0;
+  utterance.pitch = selected && selected !== 'auto' ? 1.0 : 0.96;
   utterance.onstart = () => {
     speaking = true;
     $('avatarState').textContent = 'Speaking to you';
@@ -340,17 +368,35 @@ document.addEventListener('fullscreenchange', () => {
   }
 });
 
-// Procedural 3D human avatar with blinking, head motion, expressions and mouth animation.
+// Procedural holographic android avatar with animated optics, voice states and a glowing reactor core.
 const mat = (color, roughness = .65, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-const skin = mat(0xe4ad91), hair = mat(0x201b2a), jacket = mat(0x182c49, .5, .1);
-const eyeWhite = mat(0xf3f5f8, .28), irisMat = new THREE.MeshStandardMaterial({ color: 0x48b8c9, emissive: 0x082b37, roughness: .22 });
-const dark = mat(0x1b1721), mouthMat = new THREE.MeshStandardMaterial({ color: 0x54212a, side: THREE.DoubleSide });
+const alloy = new THREE.MeshPhysicalMaterial({
+  color: 0x91b7d0, metalness: .88, roughness: .23, clearcoat: .9, clearcoatRoughness: .18
+});
+const armor = new THREE.MeshPhysicalMaterial({
+  color: 0x101d34, metalness: .78, roughness: .3, clearcoat: .65, clearcoatRoughness: .24
+});
+const visor = new THREE.MeshPhysicalMaterial({
+  color: 0x061322, metalness: .58, roughness: .16, clearcoat: 1, clearcoatRoughness: .1
+});
+const cyanGlow = new THREE.MeshStandardMaterial({
+  color: 0x3bdfff, emissive: 0x05a9e8, emissiveIntensity: 2.6, metalness: .28, roughness: .22
+});
+const iceGlow = new THREE.MeshBasicMaterial({ color: 0xd7fbff });
+const shadow = mat(0x030914, .42, .55);
 function sphere(parent, geo, material, position, scale) {
   const mesh = new THREE.Mesh(geo, material);
   mesh.position.set(...position);
   mesh.scale.set(...scale);
   parent.add(mesh);
   return mesh;
+}
+function addRing(parent, radius, tube, position, material, scale = [1, 1, 1]) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(radius, tube, 10, 72), material);
+  ring.position.set(...position);
+  ring.scale.set(...scale);
+  parent.add(ring);
+  return ring;
 }
 function initAvatar() {
   scene = new THREE.Scene();
@@ -360,41 +406,64 @@ function initAvatar() {
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.7));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.25;
-  scene.add(new THREE.HemisphereLight(0xb9dcff, 0x111526, 2));
-  const key = new THREE.DirectionalLight(0xffdfc7, 3.1); key.position.set(-3, 4, 6); scene.add(key);
-  const fill = new THREE.PointLight(0x3cbdff, 3.2, 12); fill.position.set(3, 1, 3); scene.add(fill);
-  const rim = new THREE.PointLight(0x7862ff, 4, 10); rim.position.set(-2, 1, -2); scene.add(rim);
+  renderer.toneMappingExposure = 1.3;
+  scene.add(new THREE.HemisphereLight(0x9bdcff, 0x07101e, 2.4));
+  const key = new THREE.DirectionalLight(0x9deeff, 3.5); key.position.set(-3, 4, 6); scene.add(key);
+  const fill = new THREE.PointLight(0x22cfff, 4, 12); fill.position.set(3, 1, 3); scene.add(fill);
+  const rim = new THREE.PointLight(0x8468ff, 4.5, 10); rim.position.set(-2, 1, -2); scene.add(rim);
 
   const body = new THREE.Group(); scene.add(body); body.position.y = -1.02;
-  torso = sphere(body, new THREE.SphereGeometry(1, 48, 36), jacket, [0, -.65, -.08], [1.25, 1.12, .62]);
-  sphere(body, new THREE.SphereGeometry(1, 32, 24), mat(0x1a4d70), [0, -.24, .37], [.74, .54, .15]);
-  sphere(body, new THREE.CylinderGeometry(.22, .25, .5, 32), skin, [0, .12, 0], [1, 1, 1]);
-  for (const x of [-.93, .93]) sphere(body, new THREE.SphereGeometry(1, 32, 24), jacket, [x, -.3, -.06], [.42, .6, .53]);
+  torso = sphere(body, new THREE.SphereGeometry(1, 48, 36), armor, [0, -.65, -.08], [1.2, 1.08, .62]);
+  sphere(body, new THREE.SphereGeometry(1, 40, 30), alloy, [0, -.51, .37], [.82, .59, .18]);
+  sphere(body, new THREE.SphereGeometry(1, 36, 28), visor, [0, -.53, .52], [.63, .43, .12]);
+  sphere(body, new THREE.CylinderGeometry(.22, .25, .52, 32), alloy, [0, .13, .02], [1, 1, 1]);
+  const neckRing = addRing(body, .23, .025, [0, .34, .12], cyanGlow, [1, 1, 1]);
+  neckRing.rotation.x = Math.PI / 2;
+
+  for (const side of [-1, 1]) {
+    sphere(body, new THREE.SphereGeometry(1, 32, 24), armor, [side * .94, -.31, -.05], [.4, .37, .47]);
+    sphere(body, new THREE.SphereGeometry(1, 28, 20), alloy, [side * .98, -.29, .27], [.29, .25, .15]);
+    sphere(body, new THREE.SphereGeometry(1, 20, 16), cyanGlow, [side * .98, -.29, .414], [.035, .16, .018]);
+  }
+  addRing(body, .2, .018, [0, -.44, .635], cyanGlow);
+  coreGlow = sphere(body, new THREE.SphereGeometry(1, 32, 24), cyanGlow, [0, -.44, .64], [.13, .13, .045]);
+  coreLight = new THREE.PointLight(0x22dfff, 1.6, 2.8);
+  coreLight.position.set(0, -.43, .85);
+  body.add(coreLight);
+  for (const side of [-1, 1]) {
+    sphere(body, new THREE.SphereGeometry(1, 20, 16), shadow, [side * .42, -.78, .53], [.17, .035, .02]);
+  }
 
   head = new THREE.Group(); scene.add(head); head.position.set(0, .56, .05);
-  sphere(head, new THREE.SphereGeometry(1, 64, 48), skin, [0, 0, 0], [.76, 1, .66]);
-  sphere(head, new THREE.SphereGeometry(1, 32, 24), skin, [0, -.38, .1], [.58, .45, .55]);
-  sphere(head, new THREE.SphereGeometry(1, 48, 32), hair, [0, .64, -.02], [.8, .49, .69]);
+  sphere(head, new THREE.SphereGeometry(1, 64, 48), alloy, [0, 0, 0], [.75, .86, .65]);
+  sphere(head, new THREE.SphereGeometry(1, 48, 36), visor, [0, -.015, .435], [.63, .72, .235]);
+  addRing(head, .61, .023, [0, -.015, .575], cyanGlow, [1, 1.12, 1]);
+
   for (const side of [-1, 1]) {
-    sphere(head, new THREE.SphereGeometry(1, 24, 18), hair, [side * .68, .27, .08], [.18, .53, .53]);
-    sphere(head, new THREE.SphereGeometry(1, 24, 18), skin, [side * .75, -.08, -.01], [.13, .22, .16]);
+    sphere(head, new THREE.SphereGeometry(1, 28, 20), armor, [side * .68, .02, .08], [.17, .29, .27]);
+    sphere(head, new THREE.SphereGeometry(1, 20, 16), cyanGlow, [side * .755, .02, .21], [.035, .14, .045]);
   }
-  for (let i = 0; i < 5; i++) {
-    const x = -.48 + i * .24;
-    sphere(head, new THREE.SphereGeometry(1, 24, 18), hair, [x, .49 + Math.sin(i * .8) * .08, .52], [.19, .25, .2]);
-  }
+
   eyes = []; brows = [];
   for (const side of [-1, 1]) {
-    const eye = new THREE.Group(); eye.position.set(side * .285, .15, .54); head.add(eye); eyes.push(eye);
-    sphere(eye, new THREE.SphereGeometry(1, 32, 24), eyeWhite, [0, 0, 0], [.145, .17, .085]);
-    sphere(eye, new THREE.SphereGeometry(1, 28, 20), irisMat, [0, -.005, .073], [.073, .088, .04]);
-    sphere(eye, new THREE.SphereGeometry(1, 24, 18), dark, [0, -.005, .106], [.036, .05, .022]);
-    const brow = sphere(head, new THREE.SphereGeometry(1, 24, 16), hair, [side * .285, .405, .56], [.2, .052, .075]);
+    const eye = new THREE.Group();
+    eye.position.set(side * .27, .14, .635);
+    head.add(eye);
+    eyes.push(eye);
+    sphere(eye, new THREE.SphereGeometry(1, 28, 20), shadow, [0, 0, 0], [.16, .078, .045]);
+    sphere(eye, new THREE.SphereGeometry(1, 28, 20), cyanGlow, [0, 0, .04], [.12, .035, .022]);
+    sphere(eye, new THREE.SphereGeometry(1, 20, 16), iceGlow, [0, 0, .061], [.022, .022, .01]);
+    const brow = sphere(head, new THREE.SphereGeometry(1, 20, 16), cyanGlow, [side * .27, .275, .625], [.13, .014, .018]);
     brows.push(brow);
   }
-  sphere(head, new THREE.SphereGeometry(1, 32, 24), skin, [0, -.02, .64], [.105, .17, .12]);
-  mouth = sphere(head, new THREE.SphereGeometry(1, 32, 20), mouthMat, [0, -.39, .61], [.17, .025, .05]);
+
+  sphere(head, new THREE.SphereGeometry(1, 24, 18), armor, [0, -.47, .49], [.3, .17, .12]);
+  mouth = sphere(head, new THREE.SphereGeometry(1, 24, 16), cyanGlow, [0, -.36, .665], [.115, .014, .022]);
+  const antennaStem = new THREE.Mesh(new THREE.CylinderGeometry(.012, .02, .16, 12), alloy);
+  antennaStem.position.set(0, .88, -.02);
+  head.add(antennaStem);
+  sphere(head, new THREE.SphereGeometry(1, 20, 16), cyanGlow, [0, .98, -.02], [.045, .045, .045]);
+
   const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05, .012, 8, 96), new THREE.MeshBasicMaterial({ color: 0x40bdec, transparent: true, opacity: .36 }));
   ring.rotation.x = -Math.PI / 2; ring.position.set(0, -2.18, 0); scene.add(ring);
   resizeAvatar();
@@ -436,7 +505,10 @@ function animate() {
   head.position.y = .56 + Math.sin(t * 1.45) * .025;
   head.rotation.y = Math.sin(t * .52) * .045;
   head.rotation.z = Math.sin(t * .8) * .012;
-  torso.scale.y = 1.12 + Math.sin(t * 1.45) * .009;
+  torso.scale.y = 1.08 + Math.sin(t * 1.45) * .009;
+  const corePulse = .92 + Math.sin(t * 2.1) * .08;
+  if (coreGlow) coreGlow.scale.set(.13 * corePulse, .13 * corePulse, .045 * corePulse);
+  if (coreLight) coreLight.intensity = 1.35 + Math.sin(t * 2.1) * .35;
   const blink = (t % 4.7 > 4.55 && t % 4.7 < 4.68) ? .12 : 1;
   eyes.forEach(eye => { eye.scale.y = blink; });
   if (expression === 'speaking') mouth.scale.y = .025 + Math.abs(Math.sin(t * 12)) * .105;
