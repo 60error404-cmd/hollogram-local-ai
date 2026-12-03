@@ -38,6 +38,7 @@ let speaking = false;
 let mode = '3d';
 let expression = 'neutral';
 let recognition = null;
+let listeningAttempt = 0;
 let voices = [];
 let renderer, scene, camera, head, torso, mouth, coreGlow, coreLight, defaultSpeechVoice = null;
 let eyes = [], brows = [];
@@ -211,6 +212,7 @@ function initSpeech() {
       $('micBtn').classList.add('listening');
       $('micLabel').textContent = 'LISTENING…';
       $('avatarState').textContent = 'Listening to you';
+      syncHoloListenButton();
       setExpression('listening');
     };
     recognition.onresult = event => {
@@ -260,6 +262,7 @@ function resetListeningUi() {
   listening = false;
   $('micBtn').classList.remove('listening');
   $('micLabel').textContent = 'TAP TO SPEAK';
+  syncHoloListenButton();
   if (!speaking) {
     $('avatarState').textContent = 'Ready to talk';
     if (expression === 'listening') setExpression('neutral');
@@ -298,14 +301,21 @@ function loadVoices() {
   if (previous && previous !== 'auto' && voices[Number(previous)]) select.value = previous;
   else select.value = 'auto';
 }
-$('micBtn').addEventListener('click', () => {
-  if (!recognition) return toast('Speech recognition is unavailable in this browser.');
-  if (listening || recognitionStarting) {
-    stopListening();
-    return;
-  }
-  startListening();
-});
+function syncHoloListenButton() {
+  const button = $('holoListenBtn');
+  if (!button) return;
+  const active = listening || recognitionStarting;
+  button.classList.toggle('listening', active);
+  button.setAttribute('aria-pressed', String(active));
+  button.setAttribute('aria-label', active ? 'Stop listening' : 'Start listening');
+  button.textContent = recognitionStarting ? 'STARTING…' : listening ? 'STOP' : 'LISTEN';
+}
+function toggleListening() {
+  if (listening || recognitionStarting) stopListening();
+  else startListening();
+}
+$('micBtn').addEventListener('click', toggleListening);
+$('holoListenBtn').addEventListener('click', toggleListening);
 async function startListening() {
   if (!recognition || recognitionStarting || listening) return;
   stopSpeech();
@@ -316,17 +326,22 @@ async function startListening() {
     return;
   }
 
+  const attempt = ++listeningAttempt;
   recognitionStarting = true;
   $('micLabel').textContent = 'CHECKING MIC…';
+  syncHoloListenButton();
   try {
     // Request permission first so blocked/missing microphones produce a useful error.
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       stream.getTracks().forEach(track => track.stop());
     }
+    // Ignore a delayed permission result if the user pressed Stop while it was opening.
+    if (attempt !== listeningAttempt) return;
     recognition.lang = navigator.language || 'en-US';
     recognition.start();
   } catch (error) {
+    if (attempt !== listeningAttempt) return;
     recognitionStarting = false;
     resetListeningUi();
     if (error && (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError')) {
@@ -343,6 +358,7 @@ async function startListening() {
   }
 }
 function stopListening() {
+  listeningAttempt += 1;
   if (recognition && (listening || recognitionStarting)) {
     try { recognition.stop(); } catch {}
   }
@@ -426,7 +442,8 @@ function setMode(next) {
   $('holoHint').classList.toggle('hidden', !holo);
   $('mode3dBtn').classList.toggle('active', !holo);
   $('modeHoloBtn').classList.toggle('active', holo);
-  $('avatarState').textContent = holo ? 'Four-sided hologram view' : 'Ready to talk';
+  $('avatarState').textContent = listening ? 'Listening to you' : (holo ? 'Four-sided hologram view' : 'Ready to talk');
+  syncHoloListenButton();
   setTimeout(resizeAvatar, 50);
 }
 $('fullscreenBtn').addEventListener('click', toggleFullscreen);
@@ -564,11 +581,27 @@ function resizeAvatar() {
   camera.aspect = w / h;
   camera.position.z = w / h < .72 ? 8.3 : w / h > 1.5 ? 7.2 : 7.6;
   camera.updateProjectionMatrix();
+
+  // Each reflected face must keep the same visible footprint. Side faces are
+  // sized with inverse pre-rotation dimensions so rotating them does not narrow
+  // them on landscape desktop displays.
+  const dpr = Math.min(devicePixelRatio || 1, 1.5);
   holoCopies.forEach(copy => {
-    const r = copy.getBoundingClientRect();
-    const dpr = Math.min(devicePixelRatio || 1, 1.5);
-    copy.width = Math.max(1, Math.round(r.width * dpr));
-    copy.height = Math.max(1, Math.round(r.height * dpr));
+    const leftSide = copy.classList.contains('holo-left');
+    const rightSide = copy.classList.contains('holo-right');
+    const side = leftSide || rightSide;
+    const copyWidth = side ? h * .42 : w * .42;
+    const copyHeight = side ? w * .42 : h * .42;
+    const centerX = side ? w * (leftSide ? .21 : .79) : w * .5;
+    const centerY = side ? h * .5 : h * (copy.classList.contains('holo-top') ? .23 : .77);
+    copy.style.width = copyWidth + 'px';
+    copy.style.height = copyHeight + 'px';
+    copy.style.left = (centerX - copyWidth / 2) + 'px';
+    copy.style.top = (centerY - copyHeight / 2) + 'px';
+    copy.style.right = 'auto';
+    copy.style.bottom = 'auto';
+    copy.width = Math.max(1, Math.round(copyWidth * dpr));
+    copy.height = Math.max(1, Math.round(copyHeight * dpr));
   });
 }
 function setExpression(next) {
