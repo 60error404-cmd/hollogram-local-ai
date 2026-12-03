@@ -30,3 +30,60 @@
   .avatar-stage.hologram .holo-listen-btn { padding:9px 9px; font-size:7px; }
   .avatar-stage.hologram .stage-controls { gap:4px; padding:4px; }
 }
+
+
+/* Corner-only controls stay clear of the four hologram reflection faces. */
+.avatar-stage.hologram .stage-controls { display:none !important; }
+.avatar-stage.hologram .avatar-caption,
+.avatar-stage.hologram .holo-hint { display:none !important; }
+.holo-copy,
+.holo-top,
+.holo-right,
+.holo-bottom,
+.holo-left { transform:none !important; }
+.holo-corner-btn {
+  display:none;
+  position:absolute;
+  z-index:10;
+  top:calc(env(safe-area-inset-top, 0px) + clamp(10px, 1.4vw, 18px));
+  min-width:42px;
+  min-height:38px;
+  padding:9px 13px;
+  align-items:center;
+  justify-content:center;
+  border:1px solid #65d8f176;
+  border-radius:24px;
+  color:#d7faff;
+  background:rgba(3, 13, 25, .74);
+  box-shadow:0 0 18px #28b6e52b;
+  backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  font:800 9px 'DM Sans', sans-serif;
+  letter-spacing:.1em;
+  white-space:nowrap;
+  cursor:pointer;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.avatar-stage.hologram .holo-corner-btn { display:inline-flex; }
+.holo-exit-btn {
+  left:calc(env(safe-area-inset-left, 0px) + clamp(10px, 1.4vw, 18px));
+  border-color:#7095bb70;
+  color:#c4d5e9;
+}
+.holo-listen-btn {
+  right:calc(env(safe-area-inset-right, 0px) + clamp(10px, 1.4vw, 18px));
+}
+.holo-listen-btn.listening {
+  color:#fff;
+  border-color:#ff7796;
+  background:rgba(115, 25, 54, .84);
+  box-shadow:0 0 20px #f65b8150;
+}
+.holo-corner-btn:disabled { opacity:.45; cursor:not-allowed; }
+@media(max-width:360px) {
+  .holo-corner-btn { min-width:38px; min-height:36px; padding:8px 10px; font-size:8px; }
+}
+@media(orientation:landscape) and (max-height:420px) {
+  .holo-corner-btn { min-height:34px; padding:7px 10px; }
+}
