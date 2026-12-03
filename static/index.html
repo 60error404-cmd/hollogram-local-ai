@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=holo-responsive-cross-7">
+  <link rel="stylesheet" href="/style.css?v=holo-submission-fix-8">
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -67,6 +67,7 @@
         <div id="thinkingBar" class="thinking-bar hidden"><span></span><span></span><span></span><label>Holo is thinking</label></div>
         <div class="voice-strip">
           <button id="micBtn" class="mic-btn" type="button" aria-label="Start voice input"><span class="mic-symbol">🎙</span><span id="micLabel">TAP TO SPEAK</span></button>
+          <button id="testVoiceBtn" class="test-voice-btn" type="button" aria-label="Test speaker voice">TEST VOICE</button>
           <div class="voice-settings">
             <label class="switch-row"><span>Speak replies</span><input id="speakReplies" type="checkbox" checked><i></i></label>
             <select id="voiceSelect" aria-label="Spoken voice; automatic mode prefers a masculine voice"><option value="auto">Auto · masculine voice</option></select>
@@ -82,6 +83,6 @@
     <footer class="app-footer"><span>HOLO // LOCAL AI</span><span>Your prompts are sent to your own Ollama server.</span><button id="stopVoiceBtn" type="button">Stop voice</button></footer>
   </main>
   <div id="toast" class="toast" role="status"></div>
-  <script type="module" src="/app.js?v=holo-responsive-cross-7"></script>
+  <script type="module" src="/app.js?v=holo-submission-fix-8"></script>
 </body>
 </html>
