@@ -26,11 +26,11 @@
 
     <section class="workspace">
       <section class="avatar-column">
-        <div class="section-kicker"><span class="pulse-dot"></span> LIVE AVATAR</div>
+        <div class="section-kicker"><span class="pulse-dot"></span> AI AVATAR</div>
         <div id="avatarStage" class="avatar-stage">
           <div class="stage-grid"></div>
           <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-          <canvas id="avatarCanvas" aria-label="Animated 3D human avatar"></canvas>
+          <canvas id="avatarCanvas" aria-label="Animated holographic android avatar"></canvas>
           <div id="holoCanvases" class="holo-canvases hidden" aria-label="Four-sided phone hologram view">
             <canvas class="holo-copy holo-top"></canvas>
             <canvas class="holo-copy holo-right"></canvas>
@@ -46,7 +46,7 @@
           </div>
         </div>
         <div class="avatar-footer">
-          <div><span class="tiny-label">PERSONALITY</span><strong>Friendly · Curious · Helpful</strong></div>
+          <div><span class="tiny-label">PERSONALITY</span><strong>Synthetic · Adaptive · Helpful</strong></div>
           <div class="expression-chip"><span class="expression-dot"></span><span id="expressionLabel">Neutral expression</span></div>
         </div>
       </section>
@@ -67,7 +67,7 @@
           <button id="micBtn" class="mic-btn" type="button" aria-label="Start voice input"><span class="mic-symbol">🎙</span><span id="micLabel">TAP TO SPEAK</span></button>
           <div class="voice-settings">
             <label class="switch-row"><span>Speak replies</span><input id="speakReplies" type="checkbox" checked><i></i></label>
-            <select id="voiceSelect" aria-label="Speech voice"><option value="">System voice</option></select>
+            <select id="voiceSelect" aria-label="Spoken voice; automatic mode prefers a masculine voice"><option value="auto">Auto · masculine voice</option></select>
           </div>
         </div>
         <form id="chatForm" class="composer">
