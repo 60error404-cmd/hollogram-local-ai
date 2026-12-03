@@ -122,3 +122,48 @@
   .voice-strip { column-gap:7px; row-gap:8px; }
   .voice-settings { margin-left:auto; }
 }
+
+
+/* Live transcription is echoed in both the hologram Listen control and chat. */
+.voice-transcript-live .message-meta { color:#67d9f3; }
+.voice-transcript-live p { color:#e4faff; }
+.voice-transcript-live .message-content { border-color:#55cde75c; }
+
+/* Stop controls are available in the chat header and beside hologram listening. */
+.chat-heading-actions {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.answer-stop-btn {
+  border:1px solid #f16b8270;
+  border-radius:22px;
+  padding:7px 11px;
+  color:#ffc3cd;
+  background:#66243735;
+  font-size:8px;
+  font-weight:800;
+  letter-spacing:.1em;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.answer-stop-btn:disabled { opacity:.35; cursor:not-allowed; }
+.holo-stop-btn {
+  top:calc(env(safe-area-inset-top, 0px) + clamp(58px, 7vh, 72px));
+  right:calc(env(safe-area-inset-right, 0px) + clamp(10px, 1.4vw, 18px));
+  border-color:#f16b827d;
+  color:#ffc3cd;
+  background:rgba(71, 14, 31, .78);
+}
+.avatar-stage.hologram .holo-stop-btn { display:inline-flex; }
+.holo-stop-btn:disabled { opacity:.35; cursor:not-allowed; }
+.holo-listen-btn {
+  max-width:min(42vw, 280px);
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+@media(max-width:560px) {
+  .chat-heading-actions { gap:6px; }
+  .answer-stop-btn { padding:7px 9px; font-size:7px; }
+  .holo-stop-btn { top:calc(env(safe-area-inset-top, 0px) + 56px); }
+}
