@@ -616,7 +616,7 @@ Restart Holo and open <http://localhost:8010>.
 
 ### Browser voice input is unavailable
 
-Speech recognition support depends on the browser and operating system. Try a current version of Chrome or Edge and use HTTPS when accessing Holo remotely. Text chat remains available when speech recognition is unsupported.
+Speech recognition support depends on the browser and operating system. Try a current version of Chrome or Edge and use HTTPS when accessing Holo remotely. Spoken replies use voices installed in the browser/operating system. Auto mode prefers a masculine voice in the user's language when the device offers one; use the voice dropdown to choose another installed voice. Some devices expose only one voice or do not identify voice gender, so Holo cannot guarantee a masculine voice when the system does not provide one. Text chat remains available when speech recognition is unsupported.
 
 ## Configuration reference
 
@@ -634,8 +634,8 @@ Edit `.env` and restart Holo whenever you change these values. The example file 
 - Connects to a local Ollama service or one reachable over a trusted private network.
 - Automatically detects installed Ollama models when `OLLAMA_MODEL` is blank.
 - Allows an exact model override through `.env`.
-- Browser speech recognition and speech synthesis.
-- Animated Three.js human avatar with basic facial-expression states.
+- Browser speech recognition and speech synthesis, with automatic masculine-voice preference when available and manual voice selection.
+- Animated Three.js holographic android with glowing optics, metallic armor, a pulsing chest core, and basic expression states.
 - Four-sided hologram layout for a phone pyramid.
 - Responsive UI and fullscreen support.
 - Runs on Windows and Linux with Node.js/npm; Python is not required.
