@@ -195,10 +195,9 @@ async function sendMessage(text) {
   addMessage('assistant', '');
   const replyElement = messagesEl.lastElementChild.querySelector('p');
   try {
-    const result = await streamChat(conversation.slice(-24), token => {
-      replyElement.textContent += token;
-      messagesEl.scrollTop = messagesEl.scrollHeight;
-    });
+    // Hold raw tokens until the final reply has been checked for greetings and echoes.
+    // This prevents a repeated "Hello" or a copy of the user's text flashing in the chat.
+    const result = await streamChat(conversation.slice(-24), () => {});
     if (result.model) activeModel.textContent = result.model + (result.modelSource === 'auto' ? ' · AUTO' : ' · CONFIG');
     // Normalize once, then use the same final answer for chat history, display and TTS.
     const finalReply = normalizeAssistantReply(result.reply, clean);
