@@ -1,6 +1,7 @@
 'use strict';
 
 const { spawn } = require('node:child_process');
+const http = require('node:http');
 const net = require('node:net');
 
 async function getFreePort() {
@@ -29,6 +30,45 @@ async function waitForHealth(baseUrl, child) {
 
 async function main() {
   const port = await getFreePort();
+  const ollama = http.createServer((req, res) => {
+    if (req.url === '/api/tags' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ models: [{ name: 'mock-chat-model:latest' }] }));
+      return;
+    }
+
+    if (req.url === '/api/chat' && req.method === 'POST') {
+      let body = '';
+      req.setEncoding('utf8');
+      req.on('data', chunk => { body += chunk; });
+      req.on('end', () => {
+        const payload = JSON.parse(body);
+        if (payload.stream !== true || payload.model !== 'mock-chat-model:latest') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'Expected a streamed request using the detected model.' }));
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+        setTimeout(() => res.write(JSON.stringify({ message: { content: 'Hello ' }, done: false }) + '\n'), 250);
+        setTimeout(() => res.write(JSON.stringify({ message: { content: 'from Holo' }, done: false }) + '\n'), 500);
+        setTimeout(() => {
+          res.write(JSON.stringify({ message: { content: '' }, done: true }) + '\n');
+          res.end();
+        }, 750);
+      });
+      return;
+    }
+
+    res.writeHead(404);
+    res.end();
+  });
+
+  await new Promise((resolve, reject) => {
+    ollama.once('error', reject);
+    ollama.listen(0, '127.0.0.1', resolve);
+  });
+
+  const ollamaPort = ollama.address().port;
   const baseUrl = 'http://127.0.0.1:' + port;
   const child = spawn(process.execPath, ['server.js'], {
     cwd: process.cwd(),
@@ -38,7 +78,7 @@ async function main() {
       PORT: String(port),
       APP_PASSWORD: 'holo-test-password',
       SESSION_SECRET: 'holo-test-session-secret',
-      OLLAMA_BASE_URL: 'http://127.0.0.1:1'
+      OLLAMA_BASE_URL: 'http://127.0.0.1:' + ollamaPort
     },
     stdio: 'ignore'
   });
@@ -77,12 +117,29 @@ async function main() {
       throw new Error('Local Three.js asset test failed.');
     }
 
-    const missingOllama = await fetch(baseUrl + '/api/models', { headers: { Cookie: cookie } });
-    if (missingOllama.status !== 503) throw new Error('Unavailable Ollama endpoint was not handled cleanly.');
+    const models = await fetch(baseUrl + '/api/models', { headers: { Cookie: cookie } });
+    const modelData = await models.json();
+    if (!models.ok || modelData.model !== 'mock-chat-model:latest') {
+      throw new Error('Automatic model discovery test failed.');
+    }
 
-    console.log('Holo server smoke tests passed.');
+    const chatResponse = await fetch(baseUrl + '/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'Say hello.' }] })
+    });
+    if (!chatResponse.ok || !chatResponse.headers.get('content-type')?.includes('text/event-stream')) {
+      throw new Error('Chat did not return a streaming response.');
+    }
+    const chatText = await chatResponse.text();
+    if (!chatText.includes('Hello ') || !chatText.includes('from Holo') || !chatText.includes('"type":"done"')) {
+      throw new Error('Streamed chat content was incomplete.');
+    }
+
+    console.log('Holo server and streamed Ollama chat smoke tests passed.');
   } finally {
     child.kill();
+    await new Promise(resolve => ollama.close(resolve));
   }
 }
 
