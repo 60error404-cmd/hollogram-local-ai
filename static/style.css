@@ -98,3 +98,27 @@
   max-width: none;
   box-sizing: border-box;
 }
+
+
+/* A direct speaker test helps distinguish muted device audio from assistant problems. */
+.voice-strip { flex-wrap:wrap; }
+.test-voice-btn {
+  flex:0 0 auto;
+  border:1px solid #4aaacb70;
+  border-radius:22px;
+  padding:8px 10px;
+  color:#aeefff;
+  background:#0b1b2c;
+  font-size:8px;
+  font-weight:800;
+  letter-spacing:.08em;
+  cursor:pointer;
+  touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
+}
+.test-voice-btn:active { background:#17435a; }
+@media(max-width:560px) {
+  .test-voice-btn { padding:8px 8px; font-size:7px; }
+  .voice-strip { column-gap:7px; row-gap:8px; }
+  .voice-settings { margin-left:auto; }
+}
