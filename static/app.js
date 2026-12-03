@@ -6,7 +6,7 @@ const canvas = $('avatarCanvas');
 const holoCopies = [...document.querySelectorAll('.holo-copy')];
 const loginScreen = $('loginScreen');
 const appShell = $('appShell');
-const modelSelect = $('modelSelect');
+const activeModel = $('activeModel');
 const messagesEl = $('chatMessages');
 const input = $('messageInput');
 
@@ -71,16 +71,12 @@ async function unlock() {
   appShell.classList.remove('hidden');
   try {
     const data = await api('/api/models');
-    modelSelect.innerHTML = '';
-    if (!data.models.length) {
-      modelSelect.add(new Option('No models found', ''));
-      $('connectionLabel').textContent = 'Ollama connected · no models';
-    } else {
-      data.models.forEach(name => modelSelect.add(new Option(name, name)));
-      $('connectionLabel').textContent = 'Ollama connected';
-    }
+    activeModel.textContent = data.model
+      ? data.model + (data.modelSource === 'auto' ? ' · AUTO' : ' · CONFIG')
+      : 'NO MODEL FOUND';
+    $('connectionLabel').textContent = data.model ? 'Ollama connected' : 'No Ollama models';
   } catch (error) {
-    modelSelect.innerHTML = '<option value="">Ollama unavailable</option>';
+    activeModel.textContent = 'OLLAMA OFFLINE';
     $('connectionLabel').textContent = 'Ollama offline';
     toast(error.message);
   }
@@ -119,7 +115,6 @@ function addMessage(role, text) {
 async function sendMessage(text) {
   const clean = text.trim();
   if (!clean || busy) return;
-  if (!modelSelect.value) return toast('Choose an installed Ollama model first.');
   addMessage('user', clean);
   conversation.push({ role: 'user', content: clean });
   if (conversation.length > 25) conversation = [conversation[0], ...conversation.slice(-24)];
@@ -132,8 +127,9 @@ async function sendMessage(text) {
   try {
     const result = await api('/api/chat', {
       method: 'POST',
-      body: JSON.stringify({ model: modelSelect.value, messages: conversation.slice(-24), temperature: 0.7 })
+      body: JSON.stringify({ messages: conversation.slice(-24), temperature: 0.7 })
     });
+    if (result.model) activeModel.textContent = result.model + (result.modelSource === 'auto' ? ' · AUTO' : ' · CONFIG');
     conversation.push({ role: 'assistant', content: result.reply });
     addMessage('assistant', result.reply);
     setExpression('happy');
