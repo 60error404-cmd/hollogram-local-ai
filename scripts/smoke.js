@@ -121,8 +121,8 @@ async function main() {
       throw new Error('Hologram bar hiding or corner control styles are missing.');
     }
 
-    if (!appSource.includes('const faceScale = Math.min(.42, w / (2 * h), .64 * h / w, crossGapLimit)')) {
-      throw new Error('Aspect-ratio collision guard is missing from the hologram renderer.');
+    if (!appSource.includes('function getHologramLayout(width, height)')) {
+      throw new Error('Responsive aspect-ratio layout helper is missing.');
     }
 
     const layoutFunction = appSource.match(/function getHologramLayout\\(width, height\\) \\{[\\s\\S]*?\\n\\}/);
