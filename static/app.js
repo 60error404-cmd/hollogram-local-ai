@@ -38,7 +38,6 @@ let speaking = false;
 let mode = '3d';
 let expression = 'neutral';
 let recognition = null;
-let listeningAttempt = 0;
 let voices = [];
 let renderer, scene, camera, head, torso, mouth, coreGlow, coreLight, defaultSpeechVoice = null;
 let eyes = [], brows = [];
@@ -316,49 +315,36 @@ function toggleListening() {
 }
 $('micBtn').addEventListener('click', toggleListening);
 $('holoListenBtn').addEventListener('click', toggleListening);
-async function startListening() {
+$('holoExitBtn').addEventListener('click', () => setMode('3d'));
+function startListening() {
   if (!recognition || recognitionStarting || listening) return;
   stopSpeech();
-
   const localHosts = ['localhost', '127.0.0.1', '::1'];
   if (!window.isSecureContext && !localHosts.includes(window.location.hostname)) {
     toast('Microphone access requires HTTPS. Open Holo through localhost or an HTTPS tunnel.');
     return;
   }
-
-  const attempt = ++listeningAttempt;
+  recognition.lang = navigator.language || 'en-US';
   recognitionStarting = true;
-  $('micLabel').textContent = 'CHECKING MIC…';
+  $('micLabel').textContent = 'STARTING…';
   syncHoloListenButton();
+  // Start directly during the user's button gesture; pre-requesting getUserMedia
+  // can consume that gesture and make browser speech recognition unreliable.
   try {
-    // Request permission first so blocked/missing microphones produce a useful error.
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.getTracks().forEach(track => track.stop());
-    }
-    // Ignore a delayed permission result if the user pressed Stop while it was opening.
-    if (attempt !== listeningAttempt) return;
-    recognition.lang = navigator.language || 'en-US';
     recognition.start();
   } catch (error) {
-    if (attempt !== listeningAttempt) return;
     recognitionStarting = false;
     resetListeningUi();
-    if (error && (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError')) {
-      toast('Microphone permission was denied. Allow microphone access in the browser address-bar settings.');
-    } else if (error && error.name === 'NotFoundError') {
-      toast('No microphone was found. Connect a microphone and check your system input settings.');
-    } else if (error && error.name === 'NotReadableError') {
-      toast('The microphone is busy or being used by another application.');
+    if (error && error.name === 'NotAllowedError') {
+      toast('Microphone permission is blocked. Allow microphone access for this site in browser settings.');
     } else if (error && error.name === 'InvalidStateError') {
-      toast('Speech recognition is already starting. Wait a moment and try again.');
+      toast('The microphone is already starting. Wait a moment and try again.');
     } else {
       toast('Could not start microphone: ' + (error.message || 'Check microphone permissions and browser support.'));
     }
   }
 }
 function stopListening() {
-  listeningAttempt += 1;
   if (recognition && (listening || recognitionStarting)) {
     try { recognition.stop(); } catch {}
   }
@@ -439,7 +425,7 @@ function setMode(next) {
   const holo = next === 'holo';
   stage.classList.toggle('hologram', holo);
   $('holoCanvases').classList.toggle('hidden', !holo);
-  $('holoHint').classList.toggle('hidden', !holo);
+  $('holoHint').classList.add('hidden');
   $('mode3dBtn').classList.toggle('active', !holo);
   $('modeHoloBtn').classList.toggle('active', holo);
   $('avatarState').textContent = listening ? 'Listening to you' : (holo ? 'Four-sided hologram view' : 'Ready to talk');
@@ -571,6 +557,11 @@ function initAvatar() {
   ring.rotation.x = -Math.PI / 2; ring.position.set(0, -2.18, 0); scene.add(ring);
   resizeAvatar();
   window.addEventListener('resize', resizeAvatar);
+  window.addEventListener('orientationchange', () => setTimeout(resizeAvatar, 120));
+  if (window.ResizeObserver) {
+    const stageObserver = new ResizeObserver(() => requestAnimationFrame(resizeAvatar));
+    stageObserver.observe(stage);
+  }
   animate();
 }
 function resizeAvatar() {
@@ -582,26 +573,61 @@ function resizeAvatar() {
   camera.position.z = w / h < .72 ? 8.3 : w / h > 1.5 ? 7.2 : 7.6;
   camera.updateProjectionMatrix();
 
-  // Each reflected face must keep the same visible footprint. Side faces are
-  // sized with inverse pre-rotation dimensions so rotating them does not narrow
-  // them on landscape desktop displays.
+  // Same proportional footprint for all four faces. This remains aligned
+  // across portrait, landscape, ultrawide and fullscreen stage sizes.
+  const faceWidth = w * .42;
+  const faceHeight = h * .42;
   const dpr = Math.min(devicePixelRatio || 1, 1.5);
+  const centers = {
+    'holo-top': [w * .5, h * .21],
+    'holo-right': [w * .79, h * .5],
+    'holo-bottom': [w * .5, h * .79],
+    'holo-left': [w * .21, h * .5]
+  };
   holoCopies.forEach(copy => {
-    const leftSide = copy.classList.contains('holo-left');
-    const rightSide = copy.classList.contains('holo-right');
-    const side = leftSide || rightSide;
-    const copyWidth = side ? h * .42 : w * .42;
-    const copyHeight = side ? w * .42 : h * .42;
-    const centerX = side ? w * (leftSide ? .21 : .79) : w * .5;
-    const centerY = side ? h * .5 : h * (copy.classList.contains('holo-top') ? .23 : .77);
-    copy.style.width = copyWidth + 'px';
-    copy.style.height = copyHeight + 'px';
-    copy.style.left = (centerX - copyWidth / 2) + 'px';
-    copy.style.top = (centerY - copyHeight / 2) + 'px';
+    const face = Object.keys(centers).find(name => copy.classList.contains(name));
+    const center = centers[face] || [w * .5, h * .5];
+    copy.style.width = faceWidth + 'px';
+    copy.style.height = faceHeight + 'px';
+    copy.style.left = (center[0] - faceWidth / 2) + 'px';
+    copy.style.top = (center[1] - faceHeight / 2) + 'px';
     copy.style.right = 'auto';
     copy.style.bottom = 'auto';
-    copy.width = Math.max(1, Math.round(copyWidth * dpr));
-    copy.height = Math.max(1, Math.round(copyHeight * dpr));
+    copy.style.transform = 'none';
+    copy.width = Math.max(1, Math.round(faceWidth * dpr));
+    copy.height = Math.max(1, Math.round(faceHeight * dpr));
+  });
+}
+function drawHologramFaces() {
+  if (mode !== 'holo' || $('holoCanvases').classList.contains('hidden')) return;
+  const sourceWidth = canvas.width;
+  const sourceHeight = canvas.height;
+  if (!sourceWidth || !sourceHeight) return;
+
+  // Rotate the image inside an equal-sized frame and scale-to-fit. This avoids
+  // stretching the side views when their orientation changes.
+  const rotations = {
+    'holo-top': Math.PI,
+    'holo-right': -Math.PI / 2,
+    'holo-bottom': 0,
+    'holo-left': Math.PI / 2
+  };
+  holoCopies.forEach(copy => {
+    const ctx = copy.getContext('2d');
+    if (!ctx || !copy.width || !copy.height) return;
+    const face = Object.keys(rotations).find(name => copy.classList.contains(name));
+    const angle = rotations[face] || 0;
+    const quarterTurn = Math.abs(Math.sin(angle)) > .5;
+    const scale = quarterTurn
+      ? Math.min(copy.width / sourceHeight, copy.height / sourceWidth)
+      : Math.min(copy.width / sourceWidth, copy.height / sourceHeight);
+    ctx.clearRect(0, 0, copy.width, copy.height);
+    ctx.save();
+    ctx.translate(copy.width / 2, copy.height / 2);
+    ctx.rotate(angle);
+    ctx.scale(scale, scale);
+    ctx.drawImage(canvas, -sourceWidth / 2, -sourceHeight / 2);
+    ctx.restore();
   });
 }
 function setExpression(next) {
@@ -633,14 +659,6 @@ function animate() {
   if (expression === 'speaking') mouth.scale.y = .012 + Math.abs(Math.sin(t * 12)) * .035;
   else if (expression === 'happy') mouth.scale.y = .018 + Math.sin(t * 2) * .004;
   renderer.render(scene, camera);
-  if (mode === 'holo' && !$('holoCanvases').classList.contains('hidden')) {
-    holoCopies.forEach(copy => {
-      const ctx = copy.getContext('2d');
-      if (ctx && copy.width && copy.height) {
-        ctx.clearRect(0, 0, copy.width, copy.height);
-        ctx.drawImage(canvas, 0, 0, copy.width, copy.height);
-      }
-    });
-  }
+  drawHologramFaces();
 }
 boot();
