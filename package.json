@@ -1,0 +1,15 @@
+{
+  "name": "holo-local-ai",
+  "version": "1.0.0",
+  "description": "A local-first Ollama voice assistant with a hologram-style human avatar.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "node --check server.js && node --input-type=module --check < static/app.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}
