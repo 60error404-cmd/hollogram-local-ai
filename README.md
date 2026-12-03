@@ -625,9 +625,15 @@ Restart Holo and open <http://localhost:8010>.
 
 Holo now initializes the microphone interface independently of Ollama model discovery. A slow or offline Ollama server should not prevent the mic button from becoming available.
 
-### Spoken voice sounds wrong
+### Spoken voice sounds wrong or reads emojis
 
-Spoken replies use voices installed in the browser/operating system. Auto mode prefers a masculine voice in the user's language when the device offers one; use the voice dropdown to choose another installed voice. Some devices expose only one voice or do not identify voice gender, so Holo cannot guarantee a masculine voice when the system does not provide one.
+Holo removes emoji decorations, raw URLs, and common Markdown formatting from the text sent to speech synthesis; the original on-screen reply is not changed. The default spoken delivery uses a lower pitch and slightly slower rate for a more robotic style. The actual voice timbre is still supplied by the browser/operating system, so it is not a full vocoder or a guaranteed movie-style robot effect.
+
+Auto mode prefers a masculine voice in the user's language when the device offers one. Use the voice dropdown to select another installed voice. Some devices expose only one voice or do not identify voice gender, so Holo cannot guarantee a specific voice when the system does not provide one.
+
+### Desktop still shows the old avatar
+
+Holo now versions its app assets and asks the browser to revalidate HTML, JavaScript, and CSS on page load. After updating, restart Holo and reload the page. If an older page is still open, close that tab and open Holo again; a hard refresh (`Ctrl+Shift+R` on Windows/Linux) can clear an old cached page.
 
 ## Configuration reference
 
@@ -645,7 +651,7 @@ Edit `.env` and restart Holo whenever you change these values. The example file 
 - Connects to a local Ollama service or one reachable over a trusted private network.
 - Automatically detects installed Ollama models when `OLLAMA_MODEL` is blank.
 - Allows an exact model override through `.env`.
-- Browser speech recognition and speech synthesis, with automatic masculine-voice preference when available and manual voice selection.
+- Browser speech recognition and speech synthesis, with emoji-cleaned replies and a lower-pitched robotic-style voice profile (using installed system voices).
 - Animated Three.js holographic android with glowing optics, metallic armor, a pulsing chest core, and basic expression states.
 - Four-sided hologram layout for a phone pyramid.
 - Responsive UI and fullscreen support.
