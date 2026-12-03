@@ -3,6 +3,7 @@
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 const net = require('node:net');
+const vm = require('node:vm');
 
 async function getFreePort() {
   return new Promise((resolve, reject) => {
@@ -94,25 +95,26 @@ async function main() {
     if (!homepage.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('Homepage must revalidate so clients receive current app assets.');
     }
-    if (!html.includes('/app.js?v=holo-aspect-controls-5') || !html.includes('/style.css?v=holo-aspect-controls-5')) {
+    if (!html.includes('/app.js?v=holo-responsive-cross-6') || !html.includes('/style.css?v=holo-responsive-cross-6')) {
       throw new Error('Homepage is missing the current versioned app assets.');
     }
 
     if (!html.includes('id="holoListenBtn"') || !html.includes('id="holoExitBtn"')) throw new Error('Standalone hologram corner controls are missing.');
     if (html.includes('id="holoListenBtn" class="holo-listen-btn"')) throw new Error('Legacy bar-based listen control is still present.');
 
-    const appScript = await fetch(baseUrl + '/app.js?v=holo-aspect-controls-5');
+    const appScript = await fetch(baseUrl + '/app.js?v=holo-responsive-cross-6');
     const appSource = await appScript.text();
     if (!appScript.ok || !appScript.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('App script is not configured for cache revalidation.');
     }
     if (!appSource.includes('Procedural holographic android') || !appSource.includes('function prepareSpeechText') ||
         !appSource.includes('function syncHoloListenButton') || !appSource.includes('function drawHologramFaces') ||
+        !appSource.includes('function getHologramLayout(width, height)') ||
         !appSource.includes('recognition.start();') || !appSource.includes("$('holoExitBtn').addEventListener('click'")) {
       throw new Error('Current avatar, speech cleanup, aspect-safe hologram renderer, or corner controls are missing.');
     }
 
-    const style = await fetch(baseUrl + '/style.css?v=holo-aspect-controls-5');
+    const style = await fetch(baseUrl + '/style.css?v=holo-responsive-cross-6');
     const styleText = await style.text();
     if (!style.ok || !styleText.includes('.avatar-stage.hologram .stage-controls { display:none !important; }') ||
         !styleText.includes('.holo-listen-btn {') || !styleText.includes('.holo-exit-btn {')) {
@@ -121,6 +123,42 @@ async function main() {
 
     if (!appSource.includes('const faceScale = Math.min(.42, w / (2 * h), .64 * h / w, crossGapLimit)')) {
       throw new Error('Aspect-ratio collision guard is missing from the hologram renderer.');
+    }
+
+    const layoutFunction = appSource.match(/function getHologramLayout\\(width, height\\) \\{[\\s\\S]*?\\n\\}/);
+    if (!layoutFunction) throw new Error('Responsive hologram layout function is missing.');
+    const getHologramLayout = vm.runInNewContext(layoutFunction[0] + '; getHologramLayout');
+    const testViewports = [
+      [320, 568], [360, 800], [390, 844], [430, 932],
+      [600, 960], [768, 1024], [1024, 768], [1280, 800],
+      [1365, 768], [1920, 1080], [2560, 1080], [3440, 1440]
+    ];
+    for (const [width, height] of testViewports) {
+      const layout = getHologramLayout(width, height);
+      const faces = Object.values(layout.faces);
+      for (const face of faces) {
+        if (face.left < -0.01 || face.top < -0.01 ||
+            face.left + face.width > width + 0.01 ||
+            face.top + face.height > height + 0.01) {
+          throw new Error('A hologram face overflows the screen at ' + width + 'x' + height + '.');
+        }
+      }
+      for (let i = 0; i < faces.length; i++) {
+        for (let j = i + 1; j < faces.length; j++) {
+          const a = faces[i], b = faces[j];
+          const overlapX = Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left);
+          const overlapY = Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top);
+          if (overlapX > 0.5 && overlapY > 0.5) {
+            throw new Error('Hologram faces overlap at ' + width + 'x' + height + '.');
+          }
+        }
+      }
+      const top = layout.faces['holo-top'];
+      const left = layout.faces['holo-left'];
+      if (Math.abs(top.width / top.height - width / height) > 0.001 ||
+          Math.abs(left.width / left.height - height / width) > 0.001) {
+        throw new Error('Hologram reflections are distorted at ' + width + 'x' + height + '.');
+      }
     }
 
     const status = await fetch(baseUrl + '/api/status');
