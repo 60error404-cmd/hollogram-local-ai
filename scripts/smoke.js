@@ -110,7 +110,9 @@ async function main() {
     }
     if (!appSource.includes('Procedural holographic android') || !appSource.includes('function prepareSpeechText') ||
         !appSource.includes('function updateLiveTranscript(text)') || !appSource.includes('function commitLiveTranscript(text)') ||
-        !appSource.includes('function stopAnswer()') || !appSource.includes('requestController.signal') ||
+        !appSource.includes('function stopAnswer()') || !appSource.includes("$('chatStopBtn').addEventListener('click', stopAnswer)") ||
+        !appSource.includes("$('holoStopBtn').addEventListener('click', stopAnswer)") || !appSource.includes("$('stopVoiceBtn').addEventListener('click', stopAnswer)") ||
+        !appSource.includes('requestController.signal') ||
         !appSource.includes('function syncHoloListenButton') || !appSource.includes('function drawHologramFaces') ||
         !appSource.includes('function getHologramLayout(width, height)') ||
         !appSource.includes('recognition.start();') || !appSource.includes("$('holoExitBtn').addEventListener('click'")) {
