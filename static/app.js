@@ -361,18 +361,40 @@ function voiceCommand(text) {
   if (/^(unmute|enable voice|turn on voice)$/.test(command)) { $('speakReplies').checked = true; return toast('Spoken replies enabled.'); }
   sendMessage(text);
 }
+function prepareSpeechText(value) {
+  return String(value || '')
+    // Keep readable link labels, but never read raw URLs or code/emoji decorations.
+    .replace(/```[\\s\\S]*?```/g, ' ')
+    .replace(/!\\[[^\\]]*\\]\\([^)]+\\)/g, ' ')
+    .replace(/\\[([^\\]]+)\\]\\(https?:\\/\\/[^)]+\\)/g, '$1')
+    .replace(/https?:\\/\\/\\S+/g, ' ')
+    .replace(/[#*0-9]\\uFE0F?\\u20E3/gu, ' ')
+    .replace(/[\\p{Extended_Pictographic}\\p{Emoji_Modifier}\\p{Regional_Indicator}\\uFE0F\\u200D\\u{E0020}-\\u{E007F}]/gu, ' ')
+    .replace(/[`*_~#>|]/g, ' ')
+    .replace(/^\\s*[-+]\\s+/gm, ' ')
+    .replace(/[ \\t]+/g, ' ')
+    .replace(/\\s*\\n+\\s*/g, '. ')
+    .replace(/\\s+([,.;:!?])/g, '$1')
+    .replace(/([.!?])\\1+/g, '$1')
+    .trim();
+}
 function speak(text) {
   if (!('speechSynthesis' in window)) return toast('Text-to-speech is not supported.');
+  const cleanText = prepareSpeechText(text);
+  if (!cleanText) return;
   stopSpeech();
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(cleanText);
   const selected = $('voiceSelect').value;
   const chosenVoice = selected && selected !== 'auto' ? voices[Number(selected)] : defaultSpeechVoice;
   if (chosenVoice) {
     utterance.voice = chosenVoice;
     utterance.lang = chosenVoice.lang;
   }
-  utterance.rate = 1.0;
-  utterance.pitch = selected && selected !== 'auto' ? 1.0 : 0.96;
+  // A lower pitch and slightly slower, flatter delivery give installed voices a
+  // restrained synthetic/robotic character without changing the displayed reply.
+  utterance.rate = 0.92;
+  utterance.pitch = 0.72;
+  utterance.volume = 1;
   utterance.onstart = () => {
     speaking = true;
     $('avatarState').textContent = 'Speaking to you';
