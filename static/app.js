@@ -1,4 +1,4 @@
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+import * as THREE from '/vendor/three.module.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('avatarStage');
