@@ -1,0 +1,50 @@
+name: Holo checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install npm packages
+        run: npm install
+      - name: Check JavaScript syntax
+        run: npm run check
+      - name: Smoke test web server
+        shell: bash
+        run: |
+          APP_PASSWORD=ci-password SESSION_SECRET=ci-session-secret PORT=8123 npm start > /tmp/holo.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8123/api/health > /tmp/holo-health.json; then
+              break
+            fi
+            sleep 1
+          done
+          grep -q '"ok":true' /tmp/holo-health.json
+          curl --silent --show-error --fail http://127.0.0.1:8123/ > /tmp/holo-index.html
+          grep -q 'activeModel' /tmp/holo-index.html
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8123/api/models)
+          test "$status" = "401"
+          curl --silent --show-error --fail --cookie-jar /tmp/holo-cookies \
+            -H 'Content-Type: application/json' \
+            -d '{"password":"ci-password"}' \
+            http://127.0.0.1:8123/api/login > /tmp/holo-login.json
+          grep -q '"ok":true' /tmp/holo-login.json
+          curl --silent --show-error --fail --cookie /tmp/holo-cookies \
+            http://127.0.0.1:8123/api/status > /tmp/holo-status.json
+          grep -q '"authenticated":true' /tmp/holo-status.json
+          curl --silent --show-error --fail http://127.0.0.1:8123/vendor/three.module.js \
+            -o /tmp/holo-three.js
+          test -s /tmp/holo-three.js
