@@ -76,8 +76,6 @@ async function main() {
       ...process.env,
       HOST: '127.0.0.1',
       PORT: String(port),
-      APP_PASSWORD: 'holo-test-password',
-      SESSION_SECRET: 'holo-test-session-secret',
       OLLAMA_BASE_URL: 'http://127.0.0.1:' + ollamaPort
     },
     stdio: 'ignore'
@@ -94,22 +92,9 @@ async function main() {
     const html = await homepage.text();
     if (!homepage.ok || !html.includes('activeModel')) throw new Error('Homepage test failed.');
 
-    const unauthorized = await fetch(baseUrl + '/api/models');
-    if (unauthorized.status !== 401) throw new Error('Protected model endpoint did not require login.');
-
-    const login = await fetch(baseUrl + '/api/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: 'holo-test-password' })
-    });
-    const loginData = await login.json();
-    const setCookie = login.headers.get('set-cookie') || '';
-    const cookie = setCookie.split(';')[0];
-    if (!login.ok || loginData.ok !== true || !cookie) throw new Error('Login test failed.');
-
-    const status = await fetch(baseUrl + '/api/status', { headers: { Cookie: cookie } });
+    const status = await fetch(baseUrl + '/api/status');
     const statusData = await status.json();
-    if (!status.ok || statusData.authenticated !== true) throw new Error('Authenticated session test failed.');
+    if (!status.ok || statusData.modelMode !== 'automatic') throw new Error('Open status endpoint test failed.');
 
     const three = await fetch(baseUrl + '/vendor/three.module.js');
     const threeText = await three.text();
@@ -117,7 +102,7 @@ async function main() {
       throw new Error('Local Three.js asset test failed.');
     }
 
-    const models = await fetch(baseUrl + '/api/models', { headers: { Cookie: cookie } });
+    const models = await fetch(baseUrl + '/api/models');
     const modelData = await models.json();
     if (!models.ok || modelData.model !== 'mock-chat-model:latest') {
       throw new Error('Automatic model discovery test failed.');
@@ -125,7 +110,7 @@ async function main() {
 
     const chatResponse = await fetch(baseUrl + '/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ messages: [{ role: 'user', content: 'Say hello.' }] })
     });
     if (!chatResponse.ok || !chatResponse.headers.get('content-type')?.includes('text/event-stream')) {
