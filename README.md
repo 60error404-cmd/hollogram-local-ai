@@ -2,7 +2,7 @@
 
 Holo is a local-first voice assistant with an animated 3D human avatar, conversational facial expressions, voice input and spoken replies, a four-sided phone-hologram layout, and a mobile fullscreen view. The AI backend is Ollama.
 
-The app uses a small Node.js server and has no runtime npm dependencies. It can run on a Linux desktop, a school or work PC, or a Linux VPS.
+The app uses a lightweight Node.js server and installs Three.js through npm. It can run on a Linux workstation or a Linux VPS.
 
 ## Features
 
@@ -104,9 +104,9 @@ OLLAMA_TIMEOUT=180
 - To always use a particular installed model, set `OLLAMA_MODEL` to its exact name, including its tag when present, such as `llama3.2:latest`.
 - `OLLAMA_TIMEOUT` is the maximum response wait time in seconds.
 
-Holo uses Ollama's `/api/tags` endpoint to discover models and `/api/chat` to send messages. It does not require a fixed model family; it uses the model name reported by your Ollama server. The model must be installed on that Ollama server.
+Holo uses Ollama's `/api/tags` endpoint to discover installed models and `/api/chat` to send messages. It has no hard-coded model family and works with chat-capable models supported by the configured Ollama server. The selected model must be installed on that server.
 
-If more than one model is installed and `OLLAMA_MODEL` is blank, Holo automatically uses the first model listed by Ollama. To choose another model without adding a selector to the interface, set its exact name in `.env` and restart Holo.
+If more than one model is installed and `OLLAMA_MODEL` is blank, Holo automatically uses the first chat model listed by Ollama. To choose another model without adding a selector to the interface, set its exact name in `.env` and restart Holo.
 
 ### Example: Ollama on another host
 
