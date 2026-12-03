@@ -15,6 +15,7 @@ Holo uses Node.js and npm and supports **Windows 10/11 and Linux** (desktop, wor
 - Four-sided hologram layout for a clear phone pyramid
 - Responsive layout and fullscreen mode
 - Password-protected web interface
+- Streamed Ollama replies with no Holo-imposed model response timeout
 
 ## Requirements
 
@@ -145,6 +146,14 @@ cloudflared tunnel --url http://localhost:8000
 The command is the same in PowerShell, Command Prompt, and Linux terminals once `cloudflared` is installed. Open the HTTPS URL printed by Cloudflare on your phone, unlock Holo, allow microphone access, select **HOLOGRAM**, and use the fullscreen control.
 
 Quick Tunnel addresses are temporary. Use a named Cloudflare Tunnel for a stable hostname. Set a strong `APP_PASSWORD` and consider Cloudflare Access before exposing the web app publicly.
+
+## Long-running Ollama responses
+
+Holo does not set an application-level timeout for Ollama model discovery or chat generation. The Ollama HTTP client has its connection, response-header, and response-body timeouts disabled.
+
+Chat output is streamed into the interface as Ollama generates it. While a model is loading or thinking before its first token, Holo sends periodic keep-alive events to keep the browser connection active. There is no fixed Holo response-duration limit.
+
+A browser, operating system, network, reverse proxy, hosting provider, or tunnel can still close a connection independently of Holo. Those external limits cannot be disabled by an application setting.
 
 ## Voice commands
 
