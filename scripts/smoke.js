@@ -126,7 +126,7 @@ async function main() {
     }
 
     const layoutStart = appSource.indexOf('function getHologramLayout(width, height) {');
-    const layoutEnd = appSource.indexOf('\\n}', layoutStart);
+    const layoutEnd = appSource.indexOf(String.fromCharCode(10) + '}', layoutStart);
     if (layoutStart < 0 || layoutEnd < 0) throw new Error('Responsive hologram layout function is missing.');
     const layoutFunction = appSource.slice(layoutStart, layoutEnd + 2);
     const getHologramLayout = vm.runInNewContext(layoutFunction + '; getHologramLayout');
