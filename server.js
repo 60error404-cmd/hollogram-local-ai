@@ -327,6 +327,21 @@ const server = http.createServer(async (req, res) => {
       await handleApi(req, res, url.pathname);
       return;
     }
+    if (url.pathname === '/vendor/three.module.js') {
+      try {
+        const threeFile = path.join(ROOT, 'node_modules', 'three', 'build', 'three.module.js');
+        const bundle = await fs.promises.readFile(threeFile);
+        res.writeHead(200, {
+          'Content-Type': 'text/javascript; charset=utf-8',
+          'Cache-Control': 'public, max-age=86400',
+          'X-Content-Type-Options': 'nosniff'
+        });
+        res.end(bundle);
+      } catch {
+        json(res, 503, { detail: 'Three.js is not installed. Run npm install in the Holo project folder.' });
+      }
+      return;
+    }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       return json(res, 405, { detail: 'Method not allowed.' });
     }
