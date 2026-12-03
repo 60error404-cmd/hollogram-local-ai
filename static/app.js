@@ -112,6 +112,59 @@ function addMessage(role, text) {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
+async function streamChat(messages, onToken) {
+  const response = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ messages, temperature: 0.7 })
+  });
+  if (!response.ok) {
+    let data = {};
+    try { data = await response.json(); } catch {}
+    throw new Error(data.detail || 'Chat request failed (' + response.status + ').');
+  }
+  if (!response.body) throw new Error('This browser cannot read streamed replies.');
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const result = { reply: '', model: null, modelSource: 'auto', done: false };
+
+  function processEvent(block) {
+    const dataLines = block.split(/\\r?\\n/)
+      .filter(line => line.startsWith('data:'))
+      .map(line => line.slice(5).trim());
+    if (!dataLines.length) return;
+    const event = JSON.parse(dataLines.join('\\n'));
+    if (event.type === 'token') {
+      result.reply += event.content || '';
+      onToken(event.content || '');
+    } else if (event.type === 'done') {
+      result.model = event.model || result.model;
+      result.modelSource = event.modelSource || result.modelSource;
+      result.done = true;
+    } else if (event.type === 'error') {
+      throw new Error(event.message || 'Ollama returned an error.');
+    }
+  }
+
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    buffer += decoder.decode(chunk.value, { stream: true });
+    let separator;
+    while ((separator = buffer.indexOf('\\n\\n')) !== -1) {
+      const eventBlock = buffer.slice(0, separator).replace(/\\r$/, '');
+      buffer = buffer.slice(separator + 2);
+      if (eventBlock.trim() && !eventBlock.trim().startsWith(':')) processEvent(eventBlock);
+    }
+  }
+  buffer += decoder.decode();
+  if (buffer.trim() && !buffer.trim().startsWith(':')) processEvent(buffer);
+  if (!result.done) throw new Error('The connection closed before Ollama finished replying.');
+  return result;
+}
+
 async function sendMessage(text) {
   const clean = text.trim();
   if (!clean || busy) return;
@@ -124,19 +177,20 @@ async function sendMessage(text) {
   $('sendBtn').disabled = true;
   $('thinkingBar').classList.remove('hidden');
   setExpression('thinking');
+  addMessage('assistant', '');
+  const replyElement = messagesEl.lastElementChild.querySelector('p');
   try {
-    const result = await api('/api/chat', {
-      method: 'POST',
-      body: JSON.stringify({ messages: conversation.slice(-24), temperature: 0.7 })
+    const result = await streamChat(conversation.slice(-24), token => {
+      replyElement.textContent += token;
+      messagesEl.scrollTop = messagesEl.scrollHeight;
     });
     if (result.model) activeModel.textContent = result.model + (result.modelSource === 'auto' ? ' · AUTO' : ' · CONFIG');
     conversation.push({ role: 'assistant', content: result.reply });
-    addMessage('assistant', result.reply);
     setExpression('happy');
     if ($('speakReplies').checked) speak(result.reply);
     else setTimeout(() => setExpression('neutral'), 1000);
   } catch (error) {
-    addMessage('assistant', `I couldn't reach my Ollama brain: ${error.message}`);
+    replyElement.textContent = 'I could not complete the Ollama request: ' + error.message;
     setExpression('concerned');
     toast(error.message);
   } finally {
