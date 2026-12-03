@@ -72,7 +72,10 @@ async function main() {
     if (!status.ok || statusData.authenticated !== true) throw new Error('Authenticated session test failed.');
 
     const three = await fetch(baseUrl + '/vendor/three.module.js');
-    if (!three.ok || !(await three.text()).includes('three')) throw new Error('Local Three.js asset test failed.');
+    const threeText = await three.text();
+    if (!three.ok || !three.headers.get('content-type')?.includes('javascript') || threeText.length < 1000) {
+      throw new Error('Local Three.js asset test failed.');
+    }
 
     const missingOllama = await fetch(baseUrl + '/api/models', { headers: { Cookie: cookie } });
     if (missingOllama.status !== 503) throw new Error('Unavailable Ollama endpoint was not handled cleanly.');
