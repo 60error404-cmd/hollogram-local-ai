@@ -573,29 +573,34 @@ function resizeAvatar() {
   camera.position.z = w / h < .72 ? 8.3 : w / h > 1.5 ? 7.2 : 7.6;
   camera.updateProjectionMatrix();
 
-  // Same proportional footprint for all four faces. This remains aligned
-  // across portrait, landscape, ultrawide and fullscreen stage sizes.
-  const faceWidth = w * .42;
-  const faceHeight = h * .42;
+  // Adapt the four reflection windows to the stage ratio. Side faces swap
+  // width/height and stay in their own lanes so no faces collide.
+  const crossGapLimit = Math.max(w / (w + 2 * h), h / (2 * h + w)) - .012;
+  const faceScale = Math.min(.42, w / (2 * h), .64 * h / w, crossGapLimit);
+  const topWidth = w * faceScale;
+  const topHeight = h * faceScale;
+  const sideWidth = h * faceScale;
+  const sideHeight = w * faceScale;
   const dpr = Math.min(devicePixelRatio || 1, 1.5);
-  const centers = {
-    'holo-top': [w * .5, h * .21],
-    'holo-right': [w * .79, h * .5],
-    'holo-bottom': [w * .5, h * .79],
-    'holo-left': [w * .21, h * .5]
+  const faces = {
+    'holo-top': { width: topWidth, height: topHeight, x: w / 2, y: topHeight / 2 },
+    'holo-right': { width: sideWidth, height: sideHeight, x: w - sideWidth / 2, y: h / 2 },
+    'holo-bottom': { width: topWidth, height: topHeight, x: w / 2, y: h - topHeight / 2 },
+    'holo-left': { width: sideWidth, height: sideHeight, x: sideWidth / 2, y: h / 2 }
   };
   holoCopies.forEach(copy => {
-    const face = Object.keys(centers).find(name => copy.classList.contains(name));
-    const center = centers[face] || [w * .5, h * .5];
-    copy.style.width = faceWidth + 'px';
-    copy.style.height = faceHeight + 'px';
-    copy.style.left = (center[0] - faceWidth / 2) + 'px';
-    copy.style.top = (center[1] - faceHeight / 2) + 'px';
+    const name = Object.keys(faces).find(key => copy.classList.contains(key));
+    const face = faces[name];
+    if (!face) return;
+    copy.style.width = face.width + 'px';
+    copy.style.height = face.height + 'px';
+    copy.style.left = (face.x - face.width / 2) + 'px';
+    copy.style.top = (face.y - face.height / 2) + 'px';
     copy.style.right = 'auto';
     copy.style.bottom = 'auto';
     copy.style.transform = 'none';
-    copy.width = Math.max(1, Math.round(faceWidth * dpr));
-    copy.height = Math.max(1, Math.round(faceHeight * dpr));
+    copy.width = Math.max(1, Math.round(face.width * dpr));
+    copy.height = Math.max(1, Math.round(face.height * dpr));
   });
 }
 function drawHologramFaces() {
