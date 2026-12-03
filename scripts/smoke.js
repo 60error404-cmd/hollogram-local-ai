@@ -95,26 +95,29 @@ async function main() {
     if (!homepage.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('Homepage must revalidate so clients receive current app assets.');
     }
-    if (!html.includes('/app.js?v=holo-submission-fix-9') || !html.includes('/style.css?v=holo-submission-fix-9')) {
+    if (!html.includes('/app.js?v=holo-live-transcript-stop-10') || !html.includes('/style.css?v=holo-live-transcript-stop-10')) {
       throw new Error('Homepage is missing the current versioned app assets.');
     }
 
-    if (!html.includes('id="holoListenBtn"') || !html.includes('id="holoExitBtn"')) throw new Error('Standalone hologram corner controls are missing.');
+    if (!html.includes('id="holoListenBtn"') || !html.includes('id="holoExitBtn"') ||
+        !html.includes('id="holoStopBtn"') || !html.includes('id="chatStopBtn"')) throw new Error('Hologram/chat controls are missing.');
     if (html.includes('id="holoListenBtn" class="holo-listen-btn"')) throw new Error('Legacy bar-based listen control is still present.');
 
-    const appScript = await fetch(baseUrl + '/app.js?v=holo-submission-fix-9');
+    const appScript = await fetch(baseUrl + '/app.js?v=holo-live-transcript-stop-10');
     const appSource = await appScript.text();
     if (!appScript.ok || !appScript.headers.get('cache-control')?.includes('no-cache')) {
       throw new Error('App script is not configured for cache revalidation.');
     }
     if (!appSource.includes('Procedural holographic android') || !appSource.includes('function prepareSpeechText') ||
+        !appSource.includes('function updateLiveTranscript(text)') || !appSource.includes('function commitLiveTranscript(text)') ||
+        !appSource.includes('function stopAnswer()') || !appSource.includes('requestController.signal') ||
         !appSource.includes('function syncHoloListenButton') || !appSource.includes('function drawHologramFaces') ||
         !appSource.includes('function getHologramLayout(width, height)') ||
         !appSource.includes('recognition.start();') || !appSource.includes("$('holoExitBtn').addEventListener('click'")) {
       throw new Error('Current avatar, speech cleanup, aspect-safe hologram renderer, or corner controls are missing.');
     }
 
-    const style = await fetch(baseUrl + '/style.css?v=holo-submission-fix-9');
+    const style = await fetch(baseUrl + '/style.css?v=holo-live-transcript-stop-10');
     const styleText = await style.text();
     if (!style.ok || !styleText.includes('.avatar-stage.hologram .stage-controls { display:none !important; }') ||
         !styleText.includes('.holo-listen-btn {') || !styleText.includes('.holo-exit-btn {')) {
@@ -164,7 +167,7 @@ async function main() {
       }
     }
 
-    if (!html.includes('id="testVoiceBtn"') ||
+    if (!html.includes('id="testVoiceBtn"') || !html.includes('id="chatStopBtn"') || !html.includes('id="holoStopBtn"') ||
         !appSource.includes("function normalizeAssistantReply(reply, userMessage)") ||
         !appSource.includes("function splitSpeechIntoChunks(text, maxLength = 180)") ||
         !appSource.includes("speechSynthesis.resume()")) {
