@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const { Agent, fetch: ollamaFetch } = require('undici');
 
 const ROOT = __dirname;
 const STATIC_DIR = path.join(ROOT, 'static');
@@ -28,7 +29,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 const PORT = Number.parseInt(process.env.PORT || '8000', 10);
 const OLLAMA_BASE_URL = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
 const OLLAMA_MODEL = (process.env.OLLAMA_MODEL || '').trim();
-const OLLAMA_TIMEOUT = Math.max(10, Number.parseInt(process.env.OLLAMA_TIMEOUT || '180', 10));
+const ollamaDispatcher = new Agent({ connectTimeout: 0, headersTimeout: 0, bodyTimeout: 0 });
 let APP_PASSWORD = process.env.APP_PASSWORD || '';
 let SESSION_SECRET = process.env.SESSION_SECRET || '';
 
@@ -135,28 +136,20 @@ async function readJson(req, limit = 2 * 1024 * 1024) {
   }
 }
 
-async function ollamaRequest(endpoint, options = {}, timeoutMs = OLLAMA_TIMEOUT * 1000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(OLLAMA_BASE_URL + endpoint, {
-      ...options,
-      signal: controller.signal,
-      headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
-    });
-  } finally {
-    clearTimeout(timer);
-  }
+async function ollamaRequest(endpoint, options = {}) {
+  return ollamaFetch(OLLAMA_BASE_URL + endpoint, {
+    ...options,
+    dispatcher: ollamaDispatcher,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }
+  });
 }
 
 async function listModels() {
   let response;
   try {
-    response = await ollamaRequest('/api/tags', {}, 15000);
+    response = await ollamaRequest('/api/tags');
   } catch (error) {
-    const detail = error.name === 'AbortError'
-      ? 'The Ollama model-list request timed out.'
-      : 'Cannot reach Ollama at ' + OLLAMA_BASE_URL + '. Check OLLAMA_BASE_URL and make sure the Ollama service is running.';
+    const detail = 'Cannot reach Ollama at ' + OLLAMA_BASE_URL + '. Check OLLAMA_BASE_URL and make sure the Ollama service is running.';
     throw Object.assign(new Error(detail), { status: 503 });
   }
   if (!response.ok) {
@@ -173,6 +166,140 @@ async function listModels() {
     model,
     modelSource: OLLAMA_MODEL ? 'configured' : 'auto'
   };
+}
+
+
+function sendSse(res, event) {
+  if (!res.destroyed && !res.writableEnded) {
+    res.write('data: ' + JSON.stringify(event) + '\n\n');
+  }
+}
+
+async function handleChat(req, res) {
+  const body = await readJson(req);
+  if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 40) {
+    return json(res, 400, { detail: 'Send between 1 and 40 chat messages.' });
+  }
+
+  const messages = [];
+  for (const message of body.messages) {
+    if (!message || !['system', 'user', 'assistant'].includes(message.role) ||
+        typeof message.content !== 'string' || !message.content.trim() || message.content.length > 20000) {
+      return json(res, 400, { detail: 'A chat message has an invalid role or content.' });
+    }
+    messages.push({ role: message.role, content: message.content });
+  }
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+  res.write(': Holo is waiting for Ollama\\n\\n');
+
+  // Keep the browser/tunnel connection active while an Ollama model is loading or thinking.
+  const heartbeat = setInterval(() => {
+    if (!res.destroyed && !res.writableEnded) res.write(': keep-alive\\n\\n');
+  }, 10000);
+
+  try {
+    const selected = await listModels();
+    if (!selected.model) {
+      sendSse(res, { type: 'error', message: 'No Ollama models are installed. Pull a chat model and try again.' });
+      return;
+    }
+
+    const upstream = await ollamaRequest('/api/chat', {
+      method: 'POST',
+      body: JSON.stringify({
+        model: selected.model,
+        messages,
+        stream: true,
+        options: {
+          temperature: Number.isFinite(body.temperature)
+            ? Math.min(1.5, Math.max(0, body.temperature))
+            : 0.7
+        },
+        keep_alive: '10m'
+      })
+    });
+
+    if (!upstream.ok) {
+      const detail = (await upstream.text()).slice(0, 1200);
+      sendSse(res, { type: 'error', message: 'Ollama error (' + upstream.status + '): ' + detail });
+      return;
+    }
+
+    const reader = upstream.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let replyText = '';
+    let finished = false;
+
+    function processOllamaLine(rawLine) {
+      const line = rawLine.trim();
+      if (!line) return;
+      let data;
+      try { data = JSON.parse(line); }
+      catch { return; }
+      if (data.error) {
+        sendSse(res, { type: 'error', message: String(data.error) });
+        finished = true;
+        return;
+      }
+      const token = data.message && typeof data.message.content === 'string'
+        ? data.message.content
+        : '';
+      if (token) {
+        replyText += token;
+        sendSse(res, { type: 'token', content: token });
+      }
+      if (data.done) {
+        sendSse(res, {
+          type: 'done',
+          model: selected.model,
+          modelSource: selected.modelSource
+        });
+        finished = true;
+      }
+    }
+
+    while (!finished) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      buffer += decoder.decode(chunk.value, { stream: true });
+      let newline;
+      while ((newline = buffer.indexOf('\\n')) !== -1) {
+        const line = buffer.slice(0, newline);
+        buffer = buffer.slice(newline + 1);
+        processOllamaLine(line);
+        if (finished) break;
+      }
+    }
+
+    if (!finished) {
+      buffer += decoder.decode();
+      if (buffer.trim()) processOllamaLine(buffer);
+    }
+    if (!finished) {
+      if (replyText) {
+        sendSse(res, { type: 'done', model: selected.model, modelSource: selected.modelSource });
+      } else {
+        sendSse(res, { type: 'error', message: 'Ollama closed the stream without returning a reply.' });
+      }
+    }
+  } catch (error) {
+    sendSse(res, {
+      type: 'error',
+      message: 'Could not complete the Ollama request: ' + (error.message || String(error))
+    });
+  } finally {
+    clearInterval(heartbeat);
+    if (!res.destroyed && !res.writableEnded) res.end();
+  }
 }
 
 function requireAuth(req, res) {
@@ -228,64 +355,7 @@ async function handleApi(req, res, pathname) {
 
   if (pathname === '/api/chat' && req.method === 'POST') {
     if (!requireAuth(req, res)) return;
-    const body = await readJson(req);
-    if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 40) {
-      return json(res, 400, { detail: 'Send between 1 and 40 chat messages.' });
-    }
-    const messages = [];
-    for (const message of body.messages) {
-      if (!message || !['system', 'user', 'assistant'].includes(message.role) ||
-          typeof message.content !== 'string' || !message.content.trim() || message.content.length > 20000) {
-        return json(res, 400, { detail: 'A chat message has an invalid role or content.' });
-      }
-      messages.push({ role: message.role, content: message.content });
-    }
-
-    let selected;
-    try {
-      selected = await listModels();
-    } catch (error) {
-      return json(res, error.status || 502, { detail: error.message });
-    }
-    if (!selected.model) {
-      return json(res, 409, { detail: 'No Ollama models are installed yet. Run ollama pull MODEL_NAME and retry.' });
-    }
-
-    let response;
-    try {
-      response = await ollamaRequest('/api/chat', {
-        method: 'POST',
-        body: JSON.stringify({
-          model: selected.model,
-          messages,
-          stream: false,
-          options: {
-            temperature: Number.isFinite(body.temperature)
-              ? Math.min(1.5, Math.max(0, body.temperature))
-              : 0.7
-          },
-          keep_alive: '10m'
-        })
-      });
-    } catch (error) {
-      const timedOut = error.name === 'AbortError';
-      return json(res, timedOut ? 504 : 503, {
-        detail: timedOut
-          ? 'Ollama took too long to reply. Increase OLLAMA_TIMEOUT or use a smaller model.'
-          : 'Cannot reach Ollama at ' + OLLAMA_BASE_URL + '. Check the URL and service.'
-      });
-    }
-
-    if (!response.ok) {
-      const detail = (await response.text()).slice(0, 1200);
-      return json(res, 502, { detail: 'Ollama error (' + response.status + '): ' + detail });
-    }
-    const data = await response.json();
-    const reply = data && data.message && typeof data.message.content === 'string'
-      ? data.message.content.trim()
-      : '';
-    if (!reply) return json(res, 502, { detail: 'Ollama returned an empty reply.' });
-    return json(res, 200, { reply, model: selected.model, modelSource: selected.modelSource });
+    return handleChat(req, res);
   }
 
   return json(res, 404, { detail: 'API route not found.' });
