@@ -1,10 +1,26 @@
+async function boot() {
+  appShell.classList.remove('hidden');
+  try {
+    const data = await api('/api/models');
+    activeModel.textContent = data.model
+      ? data.model + (data.modelSource === 'auto' ? ' · AUTO' : ' · CONFIG')
+      : 'NO MODEL FOUND';
+    $('connectionLabel').textContent = data.model ? 'Ollama connected' : 'No Ollama models';
+  } catch (error) {
+    activeModel.textContent = 'OLLAMA OFFLINE';
+    $('connectionLabel').textContent = 'Ollama offline';
+    toast(error.message);
+  }
+  initSpeech();
+  if (!renderer) initAvatar();
+}
+
 import * as THREE from '/vendor/three.module.js';
 
 const $ = id => document.getElementById(id);
 const stage = $('avatarStage');
 const canvas = $('avatarCanvas');
 const holoCopies = [...document.querySelectorAll('.holo-copy')];
-const loginScreen = $('loginScreen');
 const appShell = $('appShell');
 const activeModel = $('activeModel');
 const messagesEl = $('chatMessages');
@@ -29,11 +45,6 @@ async function api(path, options = {}) {
   });
   let data = {};
   try { data = await response.json(); } catch {}
-  if (response.status === 401 && path !== '/api/login') {
-    appShell.classList.add('hidden');
-    loginScreen.classList.remove('hidden');
-    throw new Error('Session expired. Unlock Holo again.');
-  }
   if (!response.ok) throw new Error(data.detail || `Request failed (${response.status})`);
   return data;
 }
@@ -45,51 +56,6 @@ function toast(message) {
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => el.classList.remove('show'), 3200);
 }
-
-async function boot() {
-  try {
-    const state = await api('/api/status');
-    if (state.authenticated) await unlock();
-    else loginScreen.classList.remove('hidden');
-  } catch (error) {
-    loginScreen.classList.remove('hidden');
-    $('loginError').textContent = error.message;
-  }
-}
-$('loginForm').addEventListener('submit', async event => {
-  event.preventDefault();
-  $('loginError').textContent = '';
-  try {
-    await api('/api/login', { method: 'POST', body: JSON.stringify({ password: $('passwordInput').value }) });
-    $('passwordInput').value = '';
-    await unlock();
-  } catch (error) { $('loginError').textContent = error.message; }
-});
-
-async function unlock() {
-  loginScreen.classList.add('hidden');
-  appShell.classList.remove('hidden');
-  try {
-    const data = await api('/api/models');
-    activeModel.textContent = data.model
-      ? data.model + (data.modelSource === 'auto' ? ' · AUTO' : ' · CONFIG')
-      : 'NO MODEL FOUND';
-    $('connectionLabel').textContent = data.model ? 'Ollama connected' : 'No Ollama models';
-  } catch (error) {
-    activeModel.textContent = 'OLLAMA OFFLINE';
-    $('connectionLabel').textContent = 'Ollama offline';
-    toast(error.message);
-  }
-  initSpeech();
-  if (!renderer) initAvatar();
-}
-$('logoutBtn').addEventListener('click', async () => {
-  stopSpeech();
-  stopListening();
-  try { await api('/api/logout', { method: 'POST' }); } catch {}
-  appShell.classList.add('hidden');
-  loginScreen.classList.remove('hidden');
-});
 
 function addMessage(role, text) {
   const row = document.createElement('div');
