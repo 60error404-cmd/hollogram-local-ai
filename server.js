@@ -198,11 +198,11 @@ async function handleChat(req, res) {
     'X-Content-Type-Options': 'nosniff'
   });
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
-  res.write(': Holo is waiting for Ollama\\n\\n');
+  res.write(': Holo is waiting for Ollama\n\n');
 
   // Keep the browser/tunnel connection active while an Ollama model is loading or thinking.
   const heartbeat = setInterval(() => {
-    if (!res.destroyed && !res.writableEnded) res.write(': keep-alive\\n\\n');
+    if (!res.destroyed && !res.writableEnded) res.write(': keep-alive\n\n');
   }, 10000);
 
   try {
@@ -272,7 +272,7 @@ async function handleChat(req, res) {
       if (chunk.done) break;
       buffer += decoder.decode(chunk.value, { stream: true });
       let newline;
-      while ((newline = buffer.indexOf('\\n')) !== -1) {
+      while ((newline = buffer.indexOf('\n')) !== -1) {
         const line = buffer.slice(0, newline);
         buffer = buffer.slice(newline + 1);
         processOllamaLine(line);
