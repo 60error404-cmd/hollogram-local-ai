@@ -279,9 +279,12 @@ async function serveStatic(req, res, pathname) {
     if (stat.isDirectory()) target = path.join(target, 'index.html');
     const data = await fs.promises.readFile(target);
     const ext = path.extname(target).toLowerCase();
+    const frequentlyUpdatedAsset = ['.html', '.js', '.css'].includes(ext);
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=3600',
+      // Revalidate app code and styles on every page load so desktops do not keep
+      // rendering an older avatar bundle after a deployment.
+      'Cache-Control': frequentlyUpdatedAsset ? 'no-cache, must-revalidate' : 'public, max-age=3600',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY'
