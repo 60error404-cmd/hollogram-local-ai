@@ -131,11 +131,11 @@ async function streamChat(messages, onToken) {
   const result = { reply: '', model: null, modelSource: 'auto', done: false };
 
   function processEvent(block) {
-    const dataLines = block.split(/\\r?\\n/)
+    const dataLines = block.split(/\r?\n/)
       .filter(line => line.startsWith('data:'))
       .map(line => line.slice(5).trim());
     if (!dataLines.length) return;
-    const event = JSON.parse(dataLines.join('\\n'));
+    const event = JSON.parse(dataLines.join('\n'));
     if (event.type === 'token') {
       result.reply += event.content || '';
       onToken(event.content || '');
@@ -153,8 +153,8 @@ async function streamChat(messages, onToken) {
     if (chunk.done) break;
     buffer += decoder.decode(chunk.value, { stream: true });
     let separator;
-    while ((separator = buffer.indexOf('\\n\\n')) !== -1) {
-      const eventBlock = buffer.slice(0, separator).replace(/\\r$/, '');
+    while ((separator = buffer.indexOf('\n\n')) !== -1) {
+      const eventBlock = buffer.slice(0, separator).replace(/\r$/, '');
       buffer = buffer.slice(separator + 2);
       if (eventBlock.trim() && !eventBlock.trim().startsWith(':')) processEvent(eventBlock);
     }
