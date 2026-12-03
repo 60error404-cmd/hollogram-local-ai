@@ -1,5 +1,11 @@
 async function boot() {
   appShell.classList.remove('hidden');
+
+  // Start the microphone and avatar independently of Ollama. A slow or offline
+  // model server must not prevent the browser's voice interface from starting.
+  initSpeech();
+  if (!renderer) initAvatar();
+
   try {
     const data = await api('/api/models');
     activeModel.textContent = data.model
@@ -11,8 +17,6 @@ async function boot() {
     $('connectionLabel').textContent = 'Ollama offline';
     toast(error.message);
   }
-  initSpeech();
-  if (!renderer) initAvatar();
 }
 
 import * as THREE from '/vendor/three.module.js';
@@ -29,6 +33,7 @@ const input = $('messageInput');
 let conversation = [{ role: 'system', content: 'You are Holo, a friendly, warm, helpful voice assistant. Speak naturally and conversationally. Keep spoken replies clear and concise unless the user asks for detail.' }];
 let busy = false;
 let listening = false;
+let recognitionStarting = false;
 let speaking = false;
 let mode = '3d';
 let expression = 'neutral';
@@ -191,7 +196,7 @@ $('clearBtn').addEventListener('click', () => {
   setExpression('neutral');
 });
 
-// Browser voice input/output. Chrome on Android is recommended for speech recognition.
+// Browser voice input/output. Voice capture is initialized before Ollama is queried.
 function initSpeech() {
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SpeechRecognition) {
@@ -199,7 +204,9 @@ function initSpeech() {
     recognition.lang = navigator.language || 'en-US';
     recognition.continuous = false;
     recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
     recognition.onstart = () => {
+      recognitionStarting = false;
       listening = true;
       $('micBtn').classList.add('listening');
       $('micLabel').textContent = 'LISTENING…';
@@ -209,32 +216,54 @@ function initSpeech() {
     recognition.onresult = event => {
       let finalText = '', interim = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (event.results[i].isFinal) finalText += event.results[i][0].transcript;
-        else interim += event.results[i][0].transcript;
+        const transcript = event.results[i][0] && event.results[i][0].transcript
+          ? event.results[i][0].transcript
+          : '';
+        if (event.results[i].isFinal) finalText += transcript;
+        else interim += transcript;
       }
-      if (interim) $('micLabel').textContent = interim.slice(0, 25).toUpperCase();
-      if (finalText.trim()) voiceCommand(finalText.trim());
+      if (interim) $('micLabel').textContent = interim.trim().slice(0, 25).toUpperCase();
+      if (finalText.trim()) {
+        $('micLabel').textContent = 'SENDING…';
+        voiceCommand(finalText.trim());
+      }
+    };
+    recognition.onnomatch = () => {
+      toast('I did not catch that. Please try speaking again.');
     };
     recognition.onerror = event => {
-      if (!['no-speech', 'aborted'].includes(event.error)) toast('Microphone: ' + event.error);
-      stopListening();
+      recognitionStarting = false;
+      const errors = {
+        'not-allowed': 'Microphone permission is blocked. Allow microphone access for this site in your browser settings.',
+        'service-not-allowed': 'This browser has blocked its speech-recognition service.',
+        'audio-capture': 'No microphone is available. Check that your microphone is connected and enabled.',
+        'network': 'The browser speech-recognition service needs a network connection.',
+        'no-speech': 'No speech was detected. Try speaking closer to the microphone.',
+        'language-not-supported': 'The browser does not support speech recognition for ' + recognition.lang + '.'
+      };
+      if (event.error !== 'aborted') toast(errors[event.error] || ('Speech recognition error: ' + event.error));
+      resetListeningUi();
     };
     recognition.onend = () => {
-      listening = false;
-      $('micBtn').classList.remove('listening');
-      $('micLabel').textContent = 'TAP TO SPEAK';
-      if (!speaking) {
-        $('avatarState').textContent = 'Ready to talk';
-        if (expression === 'listening') setExpression('neutral');
-      }
+      recognitionStarting = false;
+      resetListeningUi();
     };
   } else {
     $('micBtn').disabled = true;
     $('micLabel').textContent = 'VOICE NOT SUPPORTED';
-    toast('Speech recognition is not supported in this browser. Text chat still works.');
+    toast('Speech recognition is not supported in this browser. Try Chrome or Edge; text chat still works.');
   }
   loadVoices();
   if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = loadVoices;
+}
+function resetListeningUi() {
+  listening = false;
+  $('micBtn').classList.remove('listening');
+  $('micLabel').textContent = 'TAP TO SPEAK';
+  if (!speaking) {
+    $('avatarState').textContent = 'Ready to talk';
+    if (expression === 'listening') setExpression('neutral');
+  }
 }
 function chooseDefaultVoice() {
   if (!voices.length) return null;
@@ -271,19 +300,54 @@ function loadVoices() {
 }
 $('micBtn').addEventListener('click', () => {
   if (!recognition) return toast('Speech recognition is unavailable in this browser.');
-  if (listening) stopListening();
-  else {
-    stopSpeech();
-    try { recognition.start(); } catch { toast('Microphone is busy. Try again.'); }
+  if (listening || recognitionStarting) {
+    stopListening();
+    return;
   }
+  startListening();
 });
+async function startListening() {
+  if (!recognition || recognitionStarting || listening) return;
+  stopSpeech();
+
+  const localHosts = ['localhost', '127.0.0.1', '::1'];
+  if (!window.isSecureContext && !localHosts.includes(window.location.hostname)) {
+    toast('Microphone access requires HTTPS. Open Holo through localhost or an HTTPS tunnel.');
+    return;
+  }
+
+  recognitionStarting = true;
+  $('micLabel').textContent = 'CHECKING MIC…';
+  try {
+    // Request permission first so blocked/missing microphones produce a useful error.
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.getTracks().forEach(track => track.stop());
+    }
+    recognition.lang = navigator.language || 'en-US';
+    recognition.start();
+  } catch (error) {
+    recognitionStarting = false;
+    resetListeningUi();
+    if (error && (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError')) {
+      toast('Microphone permission was denied. Allow microphone access in the browser address-bar settings.');
+    } else if (error && error.name === 'NotFoundError') {
+      toast('No microphone was found. Connect a microphone and check your system input settings.');
+    } else if (error && error.name === 'NotReadableError') {
+      toast('The microphone is busy or being used by another application.');
+    } else if (error && error.name === 'InvalidStateError') {
+      toast('Speech recognition is already starting. Wait a moment and try again.');
+    } else {
+      toast('Could not start microphone: ' + (error.message || 'Check microphone permissions and browser support.'));
+    }
+  }
+}
 function stopListening() {
-  if (recognition && listening) {
+  if (recognition && (listening || recognitionStarting)) {
     try { recognition.stop(); } catch {}
   }
-  listening = false;
-  $('micBtn').classList.remove('listening');
-  $('micLabel').textContent = 'TAP TO SPEAK';
+  recognitionStarting = false;
+  resetListeningUi();
 }
 function voiceCommand(text) {
   const command = text.toLowerCase().replace(/[.!?]/g, '').trim();
