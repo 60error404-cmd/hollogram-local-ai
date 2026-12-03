@@ -116,12 +116,10 @@ Edit the `.env` file:
 ```env
 OLLAMA_BASE_URL=http://127.0.0.1:11434
 OLLAMA_MODEL=
-OLLAMA_TIMEOUT=180
 ```
 
 - `OLLAMA_BASE_URL`: Ollama API base URL. By default, it points to Ollama on the same computer as Holo.
 - `OLLAMA_MODEL`: optional exact model name. Leave it blank for automatic discovery of installed models.
-- `OLLAMA_TIMEOUT`: maximum chat response wait time in seconds.
 
 Holo queries Ollama's `/api/tags` endpoint and uses the first installed model by default. The exact model selected is displayed in the interface. If an explicit `OLLAMA_MODEL` value is provided, Holo uses that model instead. The model must exist on the Ollama server and support chat/completion; embedding-only models cannot respond to chat.
 
@@ -168,7 +166,6 @@ Speech-recognition support depends on the browser and operating system. Text cha
 | `PORT` | `8000` | Holo web server port |
 | `OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama API base URL |
 | `OLLAMA_MODEL` | blank | Optional model override; blank enables automatic discovery |
-| `OLLAMA_TIMEOUT` | `180` | Chat timeout in seconds |
 | `APP_PASSWORD` | generated for the current run | Password used to unlock the interface |
 | `SESSION_SECRET` | generated for the current run | Secret used to sign session cookies |
 
