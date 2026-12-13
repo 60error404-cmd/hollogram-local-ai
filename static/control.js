@@ -3,6 +3,7 @@
 const $ = id => document.getElementById(id);
 const SYSTEM_PROMPT = 'You are Holo, a helpful conversational AI assistant. Answer the actual intent of the latest user message directly. Do not repeat, quote, narrate, or paraphrase the user message unless explicitly asked. Do not begin with a greeting unless the user is greeting you. Avoid filler. Give a useful, natural answer and ask one focused question only when essential information is missing. Never claim to have heard or seen something unless it was provided.';
 const clientId = getClientId();
+const microphoneTools = window.HoloMicrophone;
 let conversation = [{ role: 'system', content: SYSTEM_PROMPT }];
 let recognition = null;
 let listening = false;
@@ -71,18 +72,8 @@ function mediaDevicesAvailable() {
     typeof navigator.mediaDevices.enumerateDevices === 'function');
 }
 function supportsSpeechRecognitionAudioTrack() {
-  // The optional audioTrack argument is supported by desktop Chrome/Edge 135+
-  // and Opera 120+. Do not assume a browser silently accepts an unsupported arg.
-  const ua = navigator.userAgent || '';
-  const edge = ua.match(/Edg\/(\d+)/);
-  const opera = ua.match(/(?:OPR|Opera)\/(\d+)/);
-  const chrome = ua.match(/(?:Chrome|Chromium)\/(\d+)/);
-  const firefox = ua.match(/Firefox\/(\d+)/);
-  if (edge) return Number(edge[1]) >= 135;
-  if (opera) return Number(opera[1]) >= 120;
-  if (chrome) return !/Android|CriOS|FxiOS/i.test(ua) && Number(chrome[1]) >= 135;
-  if (firefox) return Number(firefox[1]) >= 160;
-  return false;
+  return Boolean(microphoneTools &&
+    microphoneTools.supportsAudioTrackRecognition(navigator.userAgent || ''));
 }
 function getSavedMicrophoneId() {
   try { return localStorage.getItem('holo-microphone-device') || 'default'; }
@@ -92,7 +83,7 @@ function saveMicrophoneId(deviceId) {
   try { localStorage.setItem('holo-microphone-device', deviceId); } catch {}
 }
 function isLikelyBluetoothMicrophone(label) {
-  return /bluetooth|wireless|airpods?|galaxy buds|pixel buds|hands[- ]free|wh[-_ ]?\d|wf[-_ ]?\d|jabra|headset/i.test(label || '');
+  return Boolean(microphoneTools && microphoneTools.isLikelyBluetoothMicrophone(label));
 }
 function getSelectedMicrophone() {
   return microphoneDevices.find(device => (device.deviceId || 'default') === selectedMicrophoneId) || null;
@@ -198,15 +189,9 @@ async function acquireSelectedMicrophone() {
   if (!isSecureMicrophoneContext()) {
     throw new Error('Microphone access requires HTTPS, or localhost on the same device.');
   }
-  const audio = {
-    echoCancellation: true,
-    noiseSuppression: true,
-    autoGainControl: true
-  };
-  if (selectedMicrophoneId !== 'default') {
-    audio.deviceId = { exact: selectedMicrophoneId };
-  }
-  const stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+  if (!microphoneTools) throw new Error('The microphone compatibility helper did not load. Reload /c and try again.');
+  const constraints = microphoneTools.getUserMediaConstraints(selectedMicrophoneId);
+  const stream = await navigator.mediaDevices.getUserMedia(constraints);
   const track = stream.getAudioTracks()[0];
   if (!track || track.kind !== 'audio' || track.readyState !== 'live') {
     releaseStream(stream);
