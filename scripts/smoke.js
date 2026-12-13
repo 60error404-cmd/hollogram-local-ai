@@ -277,7 +277,8 @@ async function main() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         messages: [{ role: 'system', content: 'You are Holo.' }],
-        clientId: 'display-tab'
+        // Use the other client ID so the display stream receives this sync event.
+        clientId: 'voice-tab'
       })
     });
     const resetData = await reset.json();
