@@ -350,6 +350,21 @@ async function handleChat(req, res) {
   }
 }
 
+async function handleModel(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { detail: 'Method not allowed.' });
+  const body = await readJson(req);
+  const model = typeof body.model === 'string' ? body.model.trim() : '';
+  if (!model) return json(res, 400, { detail: 'Choose an installed Ollama model.' });
+  const available = await listModels();
+  if (!available.models.includes(model)) {
+    return json(res, 400, { detail: 'The selected model is not installed. Refresh the model list and try again.' });
+  }
+  sharedModel = model;
+  const clientId = String(body.clientId || '').slice(0, 100);
+  broadcastEvent({ type: 'model-sync', model, clientId });
+  return json(res, 200, { ok: true, model });
+}
+
 async function handleApi(req, res, url) {
   const pathname = url.pathname;
   if (pathname === '/api/status' && req.method === 'GET') {
@@ -364,6 +379,7 @@ async function handleApi(req, res, url) {
   }
   if (pathname === '/api/events' && req.method === 'GET') return handleEvents(req, res, url);
   if (pathname === '/api/conversation') return handleConversation(req, res);
+  if (pathname === '/api/model') return handleModel(req, res);
   if (pathname === '/api/stop') return handleStop(req, res);
   if (pathname === '/api/models' && req.method === 'GET') {
     try {
