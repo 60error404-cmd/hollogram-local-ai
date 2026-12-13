@@ -20,7 +20,7 @@ fi
 if [ ! -f .env ]; then
   cp .env.example .env
   echo "Created .env from .env.example."
-  echo "Edit .env and set APP_PASSWORD and SESSION_SECRET before exposing Holo."
+  echo "Edit .env only if you need to change your Ollama URL or preferred model."
 fi
 
 npm install
