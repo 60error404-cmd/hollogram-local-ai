@@ -199,6 +199,13 @@ async function main() {
     if (appSource.startsWith("import * as THREE")) {
       throw new Error('Three.js must load dynamically so its failure cannot stop chat and voice startup.');
     }
+    const avatarInitIndex = appSource.indexOf('async function initAvatar()');
+    const threeImportIndex = appSource.indexOf("THREE = await import('/vendor/three.module.js')");
+    const clockInitIndex = appSource.indexOf('clock = new THREE.Clock()');
+    if (avatarInitIndex < 0 || threeImportIndex <= avatarInitIndex || clockInitIndex <= threeImportIndex ||
+        appSource.includes('const clock = new THREE.Clock()')) {
+      throw new Error('Three.js objects and the animation clock must only be created after the dynamic module import.');
+    }
 
     const displayCssResponse = await fetch(baseUrl + '/style.css?v=runtime-resilience-1');
     const displayCss = await displayCssResponse.text();
