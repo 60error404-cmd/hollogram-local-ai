@@ -3,6 +3,7 @@
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 const net = require('node:net');
+const vm = require('node:vm');
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -191,6 +192,33 @@ async function main() {
       if (!controlSource.includes(feature)) {
         throw new Error('Bluetooth microphone flow is missing: ' + feature);
       }
+    }
+
+    const micCoreResponse = await fetch(baseUrl + '/microphone-core.js?v=bluetooth-microphone-1');
+    const micCoreSource = await micCoreResponse.text();
+    if (!micCoreResponse.ok || !controllerHtml.includes('microphone-core.js')) {
+      throw new Error('Microphone compatibility helper did not load on /c.');
+    }
+    const micSandbox = {};
+    vm.runInNewContext(micCoreSource, micSandbox, { filename: 'microphone-core.js' });
+    const micTools = micSandbox.HoloMicrophone;
+    if (!micTools) throw new Error('Microphone helper did not expose its API.');
+    const chrome135 = 'Mozilla/5.0 Chrome/135.0.0.0 Safari/537.36';
+    const chrome134 = 'Mozilla/5.0 Chrome/134.0.0.0 Safari/537.36';
+    const edge135 = 'Mozilla/5.0 Chrome/135.0.0.0 Safari/537.36 Edg/135.0.0.0';
+    const chromeAndroid = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36';
+    if (!micTools.supportsAudioTrackRecognition(chrome135) ||
+        !micTools.supportsAudioTrackRecognition(edge135) ||
+        micTools.supportsAudioTrackRecognition(chrome134) ||
+        micTools.supportsAudioTrackRecognition(chromeAndroid)) {
+      throw new Error('Microphone audio-track browser compatibility checks failed.');
+    }
+    const defaultConstraints = micTools.getUserMediaConstraints('default');
+    const bluetoothConstraints = micTools.getUserMediaConstraints('paired-bluetooth-device');
+    if (defaultConstraints.video !== false || defaultConstraints.audio.deviceId ||
+        bluetoothConstraints.audio.deviceId.exact !== 'paired-bluetooth-device' ||
+        !micTools.isLikelyBluetoothMicrophone('WH-1000XM Wireless Headset')) {
+      throw new Error('Selected microphone constraints or Bluetooth device-label detection failed.');
     }
 
     const three = await fetch(baseUrl + '/vendor/three.module.js');
