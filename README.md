@@ -162,6 +162,7 @@ The selected microphone must be paired with the same device on which the browser
 - Microphone device names may remain hidden until you grant microphone permission. Use **ENABLE / REFRESH DEVICES** again after connecting or disconnecting a headset.
 - Bluetooth audio devices can disconnect or change their input profile. Reconnect the headset, refresh the device list, and test it again.
 - The input-level test runs in the browser. Speech recognition itself is still provided by the browser and may use its own online recognition service.
+- Technical references: [select a microphone audio track for speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/start), [list available microphones](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/enumerateDevices), and [request microphone access](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
 
 If the Bluetooth headset appears only as an audio output, check the operating system's sound settings and select its microphone/input profile. Some headsets expose separate playback and hands-free microphone entries.
 
