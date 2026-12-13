@@ -12,12 +12,14 @@ const serverCheck = spawnSync(process.execPath, ['--check', path.join(root, 'ser
 });
 if (serverCheck.status !== 0) process.exit(serverCheck.status || 1);
 
-const browserSource = fs.readFileSync(path.join(root, 'static', 'app.js'), 'utf8');
-const withoutImports = browserSource.replace(/^\s*import\s+.+?;\s*$/gm, '');
-try {
-  new vm.Script(withoutImports, { filename: 'static/app.js' });
-} catch (error) {
-  console.error(error);
-  process.exit(1);
+for (const relativePath of ['static/app.js', 'static/control.js']) {
+  const source = fs.readFileSync(path.join(root, relativePath), 'utf8');
+  const withoutImports = source.replace(/^\s*import\s+.+?;\s*$/gm, '');
+  try {
+    new vm.Script(withoutImports, { filename: relativePath });
+  } catch (error) {
+    console.error(error);
+    process.exit(1);
+  }
 }
-console.log('JavaScript syntax checks passed.');
+console.log('Server and browser JavaScript syntax checks passed.');

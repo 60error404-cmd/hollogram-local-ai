@@ -26,7 +26,7 @@ if %NODE_MAJOR% LSS 20 (
 if not exist ".env" (
   copy ".env.example" ".env" >nul
   echo Created .env from .env.example.
-  echo Edit .env and set APP_PASSWORD and SESSION_SECRET before exposing Holo.
+  echo Edit .env only if you need to change your Ollama URL or preferred model.
 )
 
 call npm install
