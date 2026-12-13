@@ -225,7 +225,10 @@ async function sendVoiceMessage(text) {
 async function stopAnswer() {
   if (activeController) activeController.abort();
   stopListening();
-  try { await api('/api/stop', { method: 'POST', body: JSON.stringify({ clientId }) }); } catch {}
+  try {
+    const result = await api('/api/stop', { method: 'POST', body: JSON.stringify({ clientId }) });
+    if (result.stopped && remoteBusy) remoteBusy = false;
+  } catch {}
   setStatus('STOP REQUEST SENT');
   updateButtons();
 }
