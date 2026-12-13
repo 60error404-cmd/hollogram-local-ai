@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#030308">
+  <meta name="description" content="Holo voice controller — use your microphone while the main hologram stays on screen.">
+  <title>Holo — Voice Controller</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/control.css?v=voice-console-1">
+</head>
+<body>
+  <main class="controller-shell">
+    <header class="controller-topbar">
+      <a class="brand" href="/"><span>✦</span><strong>HOLO</strong></a>
+      <div class="header-label"><i></i> VOICE CONSOLE <code>/c</code></div>
+      <a class="back-link" href="/" target="_blank" rel="noopener">OPEN HOLOGRAM ↗</a>
+    </header>
+    <section class="controller-card">
+      <div class="controller-kicker">REMOTE MICROPHONE INTERFACE</div>
+      <h1>Talk to <em>Holo.</em></h1>
+      <p class="intro">This is the separate voice tab. Keep the main Holo page open on your display; recognized speech and replies appear there automatically.</p>
+
+      <div class="voice-orb" aria-hidden="true">
+        <div class="orb-ring ring-a"></div><div class="orb-ring ring-b"></div>
+        <div class="orb-core">◉</div>
+      </div>
+      <div id="controllerStatus" class="controller-status"><span></span> CONNECTING</div>
+      <div class="transcript-card">
+        <span class="field-label">LIVE TRANSCRIPTION</span>
+        <p id="transcriptText">Your recognized words will appear here…</p>
+      </div>
+      <div class="controller-actions">
+        <button id="listenBtn" class="listen-btn" type="button"><span>◉</span><strong>START LISTENING</strong></button>
+        <button id="stopBtn" class="stop-btn" type="button" disabled>STOP ANSWER</button>
+      </div>
+      <div id="replyCard" class="reply-card hidden">
+        <span class="field-label">HOLO REPLIED</span>
+        <p id="replyText"></p>
+      </div>
+      <div class="controller-help">
+        <p id="permissionHint">Allow microphone access when your browser asks. Voice recognition is provided by your browser and may need an internet connection.</p>
+        <p>For reliable microphone access, open this page on <strong>localhost</strong> or through an <strong>HTTPS tunnel</strong>.</p>
+      </div>
+    </section>
+    <footer class="controller-footer">
+      <span>HOLO // VOICE INPUT</span>
+      <a href="/">BACK TO MAIN DISPLAY ↗</a>
+    </footer>
+  </main>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/control.js?v=voice-console-1"></script>
+</body>
+</html>
