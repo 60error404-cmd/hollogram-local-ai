@@ -294,7 +294,8 @@ hollogram-local-ai/
 │   ├── app.js               # Main chat, speech output, and wireframe avatar
 │   ├── control.html         # Separate /c voice console page
 │   ├── control.css          # Voice console styling
-│   ├── control.js           # Browser microphone and voice chat client
+│   ├── control.js           # Microphone selection, Bluetooth input test and voice chat
+│   ├── microphone-core.js   # Browser support checks and exact input constraints
 │   ├── index.html           # Main Holo interface
 │   └── style.css            # Main black neon interface
 ├── .env.example             # Example local configuration
