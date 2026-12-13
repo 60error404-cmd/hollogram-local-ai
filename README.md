@@ -41,7 +41,7 @@ The main screen is designed to stay visible as the hologram display. Microphone 
 |---|---|
 | **Wireframe hologram** | A purple human bust generated locally with Three.js. If WebGL is unavailable, a built-in animated SVG wireframe avatar is shown instead. |
 | **Black neon interface** | A full black workspace with violet and blue accents, responsive panels, and fullscreen avatar mode. |
-| **Separate voice console** | Open <code>/c</code> on a phone or another device while the main display stays on <code>/</code>. |
+| **Separate voice console** | Open <code>/c</code> on a phone where the <code>/</code> is set. |
 | **Bluetooth microphone input** | Select a paired Bluetooth headset microphone, test its input level, and use the selected audio track on supported browsers. |
 | **Ollama model picker** | Detect installed Ollama models and choose the model from the main interface. |
 | **Live chat streaming** | Replies arrive as the model generates them. |
