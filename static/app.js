@@ -30,6 +30,7 @@ let eyes = [];
 let core = null;
 let coreLight = null;
 let avatarReady = false;
+let preferredModelFromSession = null;
 const clock = new THREE.Clock();
 
 function getClientId() {
@@ -109,6 +110,7 @@ function messagesForRequest() {
 async function loadConversation() {
   try {
     const data = await api('/api/conversation');
+    preferredModelFromSession = data.model || null;
     if (Array.isArray(data.messages) && data.messages.length) {
       const system = data.messages.find(message => message.role === 'system') || { role: 'system', content: SYSTEM_PROMPT };
       conversation = [system, ...data.messages.filter(message => message.role !== 'system')].slice(-40);
@@ -713,7 +715,7 @@ async function boot() {
     modelSelect.innerHTML = '';
     if (Array.isArray(data.models) && data.models.length) {
       data.models.forEach(name => modelSelect.add(new Option(name, name)));
-      modelSelect.value = data.models.includes(data.model) ? data.model : data.models[0];
+      modelSelect.value = data.models.includes(preferredModelFromSession) ? preferredModelFromSession : (data.models.includes(data.model) ? data.model : data.models[0]);
       $('activeModel').textContent = modelSelect.value;
       $('connectionLabel').textContent = 'OLLAMA CONNECTED';
       if (data.configurationWarning) toast(data.configurationWarning);
