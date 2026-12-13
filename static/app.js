@@ -1,4 +1,4 @@
-import * as THREE from '/vendor/three.module.js';
+let THREE = null;
 
 const $ = id => document.getElementById(id);
 const appShell = $('appShell');
@@ -33,8 +33,9 @@ let eyes = [];
 let core = null;
 let coreLight = null;
 let avatarReady = false;
+let avatarUsingFallback = false;
 let preferredModelFromSession = null;
-const clock = new THREE.Clock();
+let clock = null;
 
 function getClientId() {
   return (window.crypto && crypto.randomUUID && crypto.randomUUID()) ||
@@ -439,7 +440,7 @@ function loadVoices() {
 function speak(text) {
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
     setVoiceStatus('TTS NOT SUPPORTED', 'error');
-    toast('Spoken output is not available in this browser. Try current Chrome or Edge.');
+    toast('This browser does not provide speech synthesis. Try current Chrome or Edge.');
     return false;
   }
 
@@ -449,8 +450,6 @@ function speak(text) {
     return false;
   }
 
-  // Voice lists are allowed to populate asynchronously. Refresh them at the moment
-  // of playback so the first answer does not depend on voiceschanged having fired.
   try {
     const availableVoices = speechSynthesis.getVoices();
     if (availableVoices && availableVoices.length) {
@@ -482,7 +481,7 @@ function speak(text) {
     if (startWatchdog) clearTimeout(startWatchdog);
     speaking = true;
     setVoiceStatus('SPEAKING', 'speaking');
-    $('avatarState').textContent = 'SPEAKING';
+    $('avatarState').textContent = avatarUsingFallback ? '2D AVATAR SPEAKING' : 'SPEAKING';
     setExpression('speaking');
     updateStopButtons();
   };
@@ -498,7 +497,7 @@ function speak(text) {
     speaking = false;
     mouthPulse = 0;
     setVoiceStatus('VOICE READY', 'ready');
-    $('avatarState').textContent = 'READY';
+    $('avatarState').textContent = avatarUsingFallback ? '2D AVATAR READY' : 'READY';
     setExpression('neutral');
     updateStopButtons();
   };
@@ -508,36 +507,35 @@ function speak(text) {
     speaking = false;
     mouthPulse = 0;
     setVoiceStatus('VOICE ERROR', 'error');
+    setExpression('neutral');
     updateStopButtons();
     const reason = event.error || 'unknown speech error';
     console.error('Holo speech synthesis error:', reason);
-    if (!['canceled', 'interrupted'].includes(reason)) {
-      toast('Voice output failed: ' + reason + '. Check your system output device and browser voices.');
-    }
+    toast('Voice output failed: ' + reason + '. Check system sound output and installed browser voices.');
   };
 
   setVoiceStatus('STARTING VOICE…');
   try {
-    // Some browser speech engines remain paused after cancel(). Give the queue a
-    // short reset window, then explicitly resume and enqueue this utterance.
+    // Do not defer this call: TEST VOICE must retain the user click activation.
     speechSynthesis.cancel();
-    setTimeout(() => {
-      if (job !== speechRequestId) return;
-      try {
-        speechSynthesis.resume();
-        speechSynthesis.speak(utterance);
-        startWatchdog = setTimeout(() => {
-          if (job !== speechRequestId || started || speaking) return;
-          if (!speechSynthesis.speaking && !speechSynthesis.pending) {
-            setVoiceStatus('VOICE DID NOT START', 'error');
-            toast('The browser did not start speech. Press TEST VOICE and check your computer sound output.');
-          }
-        }, 2800);
-      } catch (error) {
-        setVoiceStatus('VOICE ERROR', 'error');
-        toast('Could not start spoken output: ' + error.message);
+    speechSynthesis.resume();
+    speechSynthesis.speak(utterance);
+    startWatchdog = setTimeout(() => {
+      if (job !== speechRequestId || started || speaking) return;
+      const state = {
+        voices: speechSynthesis.getVoices().length,
+        speaking: speechSynthesis.speaking,
+        pending: speechSynthesis.pending,
+        paused: speechSynthesis.paused
+      };
+      if (!state.speaking && !state.pending) {
+        setVoiceStatus(state.voices ? 'VOICE DID NOT START' : 'NO SYSTEM VOICES', 'error');
+        toast(state.voices
+          ? 'The browser did not start speech. Check the selected output device and volume.'
+          : 'No speech voices are installed or available to this browser. Install a system voice or try another browser.');
+        console.warn('Holo speech did not start:', state);
       }
-    }, 70);
+    }, 3000);
     return true;
   } catch (error) {
     setVoiceStatus('VOICE ERROR', 'error');
@@ -652,8 +650,12 @@ function addWireShape(parent, geometry, position, scale, material) {
   return mesh;
 }
 
-function initAvatar() {
+async function initAvatar() {
   try {
+    // Load Three.js inside the avatar initializer. If the module or WebGL
+    // fails, the chat and voice UI still start and the SVG avatar is shown.
+    THREE = await import('/vendor/three.module.js');
+    clock = new THREE.Clock();
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(31, 1, 0.1, 60);
     camera.position.set(0, -0.12, 8.4);
@@ -772,8 +774,17 @@ function initAvatar() {
     animate();
   } catch (error) {
     avatarReady = false;
-    console.error('Holo avatar could not initialize:', error);
-    toast('3D hologram is unavailable on this device. Chat will still work.');
+    avatarUsingFallback = true;
+    console.error('Holo 3D avatar could not initialize; using the built-in 2D fallback:', error);
+    if (renderer) {
+      try { renderer.dispose(); } catch {}
+      renderer = null;
+    }
+    if (canvas) canvas.style.display = 'none';
+    const fallback = $('avatarFallback');
+    if (fallback) fallback.classList.add('visible');
+    $('avatarState').textContent = '2D AVATAR READY';
+    toast('3D graphics are unavailable. Holo switched to its built-in wireframe avatar.');
   }
 }
 
@@ -804,6 +815,7 @@ function setExpression(next) {
     concerned: 'ATTENTIVE'
   };
   $('expressionLabel').textContent = labels[next] || 'NEUTRAL';
+  stage.classList.toggle('avatar-speaking', next === 'speaking');
 }
 function animate() {
   requestAnimationFrame(animate);
@@ -845,7 +857,7 @@ modelSelect.addEventListener('change', async () => {
 
 async function boot() {
   appShell.classList.remove('hidden');
-  initAvatar();
+  await initAvatar();
   setHologramSpeech(lastHologramSpeech);
   if ('speechSynthesis' in window) {
     loadVoices();
@@ -874,7 +886,11 @@ async function boot() {
     $('connectionLabel').textContent = 'OLLAMA OFFLINE';
     toast(error.message);
   }
-  $('avatarState').textContent = avatarReady ? 'READY' : '3D UNAVAILABLE';
+  $('avatarState').textContent = avatarUsingFallback ? '2D AVATAR READY' : (avatarReady ? 'READY' : 'AVATAR UNAVAILABLE');
   updateStopButtons();
 }
-boot();
+boot().catch(error => {
+  console.error('Holo application startup failed:', error);
+  toast('Holo startup error: ' + (error.message || String(error)));
+  $('connectionLabel').textContent = 'STARTUP ERROR';
+});

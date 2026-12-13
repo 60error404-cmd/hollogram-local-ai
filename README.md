@@ -39,13 +39,13 @@ The main screen is designed to stay visible as the hologram display. Microphone 
 
 | Feature | Description |
 |---|---|
-| **Wireframe hologram** | A purple human bust generated locally with Three.js. No avatar image download is required. |
+| **Wireframe hologram** | A purple human bust generated locally with Three.js. If WebGL is unavailable, a built-in animated SVG wireframe avatar is shown instead. |
 | **Black neon interface** | A full black workspace with violet and blue accents, responsive panels, and fullscreen avatar mode. |
 | **Separate voice console** | Open <code>/c</code> on a phone or another device while the main display stays on <code>/</code>. |
 | **Bluetooth microphone input** | Select a paired Bluetooth headset microphone, test its input level, and use the selected audio track on supported browsers. |
 | **Ollama model picker** | Detect installed Ollama models and choose the model from the main interface. |
 | **Live chat streaming** | Replies arrive as the model generates them. |
-| **Spoken replies** | Uses the browser's installed speech voices, with a lower-pitched delivery profile and visible playback diagnostics. |
+| **Spoken replies** | Uses the browser's installed speech voices, with a lower-pitched delivery profile, direct test playback and visible error diagnostics. |
 | **Animated speaking face** | The avatar's lips animate while Holo speaks, with word-boundary events adding timing cues when the browser provides them. |
 | **Hologram speech bubble** | The current assistant reply appears beside the avatar while Hologram mode is active. |
 | **Shared conversation** | Voice-console messages appear in the main Holo session through the server event stream. |
@@ -135,13 +135,31 @@ Open the main page on the display you want to keep showing the avatar. Open the 
 
 On the main display, **Speak replies** is enabled by default. Holo uses the speech voices installed or exposed by your browser and operating system.
 
-- Use **TEST VOICE** before chatting to confirm that your speakers and browser speech engine are working.
+- Use **TEST VOICE** before chatting to confirm that your speakers and browser speech engine are working. The test starts directly from your click rather than waiting on a timer.
 - The **VOICE** selector lets you choose an available system voice. If the voice list is still loading, Holo falls back to the operating system's default voice.
+- If the browser reports **NO SYSTEM VOICES**, your browser cannot currently see an installed speech engine. Check that the operating system has a text-to-speech voice installed, then reload Holo. This is different from Ollama: Ollama generates the text, while the browser/OS speaks it.
 - The voice status shows when speech starts, finishes, or fails. If it reports that speech did not start, check the computer's output device, volume, and browser voice settings.
 - While Holo speaks, the wireframe mouth opens and closes. Browsers that provide word-boundary events also influence the animation timing.
 - Select **HOLOGRAM** to switch the avatar stage to a pure-black projection background. The current assistant reply appears in the speech bubble beside the avatar.
 
 Speech playback is provided by the browser's Web Speech synthesis implementation; Holo does not bundle a separate cloud voice service. Available voices and sound output therefore depend on the browser and operating system.
+
+### Linux Mint / Ubuntu: browser reports no voices
+
+Some Linux browser installations expose the speech API but do not have a speech-dispatcher service and speech engine available. Install the system components:
+
+~~~bash
+sudo apt update
+sudo apt install speech-dispatcher espeak-ng
+~~~
+
+Test the system voice outside Holo:
+
+~~~bash
+spd-say "Holo voice test"
+~~~
+
+Then close every browser window completely, reopen the browser, open Holo and press **TEST VOICE** again. If `spd-say` is silent too, fix the operating-system audio/speech service before troubleshooting Holo.
 
 ## 🎙 Separate voice console (<code>/c</code>)
 
@@ -377,7 +395,7 @@ Reload Holo. If you set <code>OLLAMA_MODEL</code>, make sure it exactly matches 
 <details>
 <summary><strong>The avatar is blank or WebGL is unavailable</strong></summary>
 
-Update your browser and graphics drivers, enable hardware acceleration, and try again. Chat can still work if the device cannot initialize WebGL.
+Holo now falls back to a built-in 2D wireframe avatar if Three.js or WebGL cannot initialize. The chat and voice interface should still start. Update your browser and graphics drivers and enable hardware acceleration to restore the full 3D avatar.
 </details>
 
 <details>
