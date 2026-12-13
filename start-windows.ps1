@@ -17,7 +17,7 @@ if ($nodeMajor -lt 20) {
 if (-not (Test-Path -LiteralPath '.env')) {
     Copy-Item -LiteralPath '.env.example' -Destination '.env'
     Write-Host "Created .env from .env.example."
-    Write-Host "Edit .env and set APP_PASSWORD and SESSION_SECRET before exposing Holo."
+    Write-Host "Edit .env only if you need to change your Ollama URL or preferred model."
 }
 
 & npm install
