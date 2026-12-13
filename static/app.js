@@ -35,7 +35,7 @@ let coreLight = null;
 let avatarReady = false;
 let avatarUsingFallback = false;
 let preferredModelFromSession = null;
-const clock = new THREE.Clock();
+let clock = null;
 
 function getClientId() {
   return (window.crypto && crypto.randomUUID && crypto.randomUUID()) ||
@@ -655,6 +655,7 @@ async function initAvatar() {
     // Load Three.js inside the avatar initializer. If the module or WebGL
     // fails, the chat and voice UI still start and the SVG avatar is shown.
     THREE = await import('/vendor/three.module.js');
+    clock = new THREE.Clock();
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(31, 1, 0.1, 60);
     camera.position.set(0, -0.12, 8.4);
