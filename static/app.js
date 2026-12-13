@@ -276,6 +276,8 @@ async function sendMessage(text) {
   if (!clean) return;
   if (busy || remoteBusy) {
     queuedMessages.push(clean);
+    input.value = '';
+    resizeInput();
     toast('Message added to the queue.');
     return;
   }
