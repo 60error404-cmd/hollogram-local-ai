@@ -144,6 +144,23 @@ On the main display, **Speak replies** is enabled by default. Holo uses the spee
 
 Speech playback is provided by the browser's Web Speech synthesis implementation; Holo does not bundle a separate cloud voice service. Available voices and sound output therefore depend on the browser and operating system.
 
+### Linux Mint / Ubuntu: browser reports no voices
+
+Some Linux browser installations expose the speech API but do not have a speech-dispatcher service and speech engine available. Install the system components:
+
+~~~bash
+sudo apt update
+sudo apt install speech-dispatcher espeak-ng
+~~~
+
+Test the system voice outside Holo:
+
+~~~bash
+spd-say "Holo voice test"
+~~~
+
+Then close every browser window completely, reopen the browser, open Holo and press **TEST VOICE** again. If `spd-say` is silent too, fix the operating-system audio/speech service before troubleshooting Holo.
+
 ## 🎙 Separate voice console (<code>/c</code>)
 
 The voice console is a separate page served by the same Holo process.
