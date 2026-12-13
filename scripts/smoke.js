@@ -154,6 +154,18 @@ async function main() {
         !controllerHtml.includes('id="stopBtn"') || !controllerHtml.includes('VOICE CONSOLE')) {
       throw new Error('Separate /c voice controller page did not load.');
     }
+    for (const controlId of ['microphoneSelect', 'enableMicsBtn', 'testMicBtn', 'micMeterFill']) {
+      if (!controllerHtml.includes('id="' + controlId + '"')) {
+        throw new Error('Bluetooth microphone UI is missing: ' + controlId);
+      }
+    }
+
+    const micCssResponse = await fetch(baseUrl + '/control.css?v=bluetooth-microphone-1');
+    const micCss = await micCssResponse.text();
+    if (!micCssResponse.ok || !micCss.includes('.mic-meter-fill') ||
+        !micCss.includes('.mic-select')) {
+      throw new Error('Bluetooth microphone controls stylesheet did not load.');
+    }
 
     const appResponse = await fetch(baseUrl + '/app.js?v=wireframe-black-1');
     const appSource = await appResponse.text();
@@ -162,11 +174,23 @@ async function main() {
         appSource.includes('drawHologramFaces') || appSource.includes('holoCopies')) {
       throw new Error('New single-face wireframe avatar implementation is missing or legacy prism renderer remains.');
     }
-    const controlScript = await fetch(baseUrl + '/control.js?v=voice-console-1');
+    const controlScript = await fetch(baseUrl + '/control.js?v=bluetooth-microphone-1');
     const controlSource = await controlScript.text();
     if (!controlScript.ok || !controlSource.includes('SpeechRecognition') ||
         !controlSource.includes("fetch('/api/chat'") || !controlSource.includes("'/api/stop'")) {
       throw new Error('Voice controller script is not served or is missing its speech/chat wiring.');
+    }
+    for (const feature of [
+      'navigator.mediaDevices.enumerateDevices',
+      'navigator.mediaDevices.getUserMedia',
+      'recognition.start(microphoneTrack)',
+      'supportsSpeechRecognitionAudioTrack',
+      'OverconstrainedError',
+      "addEventListener('devicechange'"
+    ]) {
+      if (!controlSource.includes(feature)) {
+        throw new Error('Bluetooth microphone flow is missing: ' + feature);
+      }
     }
 
     const three = await fetch(baseUrl + '/vendor/three.module.js');
