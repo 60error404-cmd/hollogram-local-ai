@@ -12,7 +12,7 @@ const serverCheck = spawnSync(process.execPath, ['--check', path.join(root, 'ser
 });
 if (serverCheck.status !== 0) process.exit(serverCheck.status || 1);
 
-for (const relativePath of ['static/app.js', 'static/control.js']) {
+for (const relativePath of ['static/app.js', 'static/control.js', 'static/microphone-core.js']) {
   const source = fs.readFileSync(path.join(root, relativePath), 'utf8');
   const withoutImports = source.replace(/^\s*import\s+.+?;\s*$/gm, '');
   try {

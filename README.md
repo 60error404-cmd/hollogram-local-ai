@@ -42,6 +42,7 @@ The main screen is designed to stay visible as the hologram display. Microphone 
 | **Wireframe hologram** | A purple human bust generated locally with Three.js. No avatar image download is required. |
 | **Black neon interface** | A full black workspace with violet and blue accents, responsive panels, and fullscreen avatar mode. |
 | **Separate voice console** | Open <code>/c</code> on a phone or another device while the main display stays on <code>/</code>. |
+| **Bluetooth microphone input** | Select a paired Bluetooth headset microphone, test its input level, and use the selected audio track on supported browsers. |
 | **Ollama model picker** | Detect installed Ollama models and choose the model from the main interface. |
 | **Live chat streaming** | Replies arrive as the model generates them. |
 | **Spoken replies** | Uses the browser's installed speech voices, with a lower-pitched delivery profile. |
@@ -136,6 +137,34 @@ The voice console is a separate page served by the same Holo process.
 - Voice console: **<code>http://localhost:8000/c</code>**
 
 The console uses browser speech recognition to turn speech into text. It sends that text to Holo's <code>/api/chat</code> endpoint. Holo broadcasts the incoming message and finished reply to the main display, so the avatar screen does not need its own microphone button.
+
+## 🎧 Bluetooth microphone setup
+
+Holo can use a Bluetooth headset or microphone that has already been paired with the device running the <code>/c</code> page.
+
+**Important:** Pairing is handled by Windows, Linux, Android, iOS, or your device's Bluetooth settings. A normal browser page cannot pair a Bluetooth audio headset itself. After pairing, the operating system exposes its microphone to the browser.
+
+### Connect and select a Bluetooth microphone
+
+1. Pair and connect the Bluetooth headset in your device's normal Bluetooth settings.
+2. Open Holo's voice console: <code>http://localhost:8000/c</code>, or the HTTPS tunnel version.
+3. Select **ENABLE / REFRESH DEVICES** and allow microphone access when the browser asks.
+4. Open **MICROPHONE DEVICE** and choose the headset's microphone. Look for a label containing the headset name or a wireless/headset hint.
+5. Press **TEST MIC** and speak. The input-level meter should move when the selected microphone receives sound.
+6. Stop the test, then press **START LISTENING** and speak to Holo.
+
+The selected microphone must be paired with the same device on which the browser displaying <code>/c</code> is running. For example, when you open <code>/c</code> on your phone, pair the headset with that phone. When you open <code>/c</code> on your computer, pair it with the computer.
+
+### Browser support and fallback
+
+- **Desktop Chrome 135+ and Edge 135+** support sending the selected microphone audio track directly to speech recognition. Current compatible Opera and Firefox releases may also support it.
+- On browsers that do not support selected-track speech recognition, Holo will not pretend that a non-default microphone is being used. Choose **System default microphone** and, in your operating system's sound settings, make the Bluetooth headset microphone the default input.
+- Microphone device names may remain hidden until you grant microphone permission. Use **ENABLE / REFRESH DEVICES** again after connecting or disconnecting a headset.
+- Bluetooth audio devices can disconnect or change their input profile. Reconnect the headset, refresh the device list, and test it again.
+- The input-level test runs in the browser. Speech recognition itself is still provided by the browser and may use its own online recognition service.
+- Technical references: [select a microphone audio track for speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition/start), [list available microphones](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/enumerateDevices), and [request microphone access](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia).
+
+If the Bluetooth headset appears only as an audio output, check the operating system's sound settings and select its microphone/input profile. Some headsets expose separate playback and hands-free microphone entries.
 
 ### Using a Cloudflare Tunnel
 
@@ -266,7 +295,8 @@ hollogram-local-ai/
 │   ├── app.js               # Main chat, speech output, and wireframe avatar
 │   ├── control.html         # Separate /c voice console page
 │   ├── control.css          # Voice console styling
-│   ├── control.js           # Browser microphone and voice chat client
+│   ├── control.js           # Microphone selection, Bluetooth input test and voice chat
+│   ├── microphone-core.js   # Browser support checks and exact input constraints
 │   ├── index.html           # Main Holo interface
 │   └── style.css            # Main black neon interface
 ├── .env.example             # Example local configuration
@@ -321,10 +351,12 @@ Reload Holo. If you set <code>OLLAMA_MODEL</code>, make sure it exactly matches 
 <details>
 <summary><strong>The microphone does not start on <code>/c</code></strong></summary>
 
-- Use a current Chrome or Edge browser.
-- Allow microphone access for the Holo website.
+- Use a current Chrome or Edge browser and allow microphone access for the Holo website.
 - Use <code>http://localhost:8000/c</code> on the same computer or the HTTPS <code>/c</code> tunnel URL for remote access.
-- Check the operating system's microphone privacy settings and selected input device.
+- Pair the Bluetooth headset in your operating system first, then press **ENABLE / REFRESH DEVICES** on <code>/c</code>.
+- Choose the headset's microphone (not only its headphone/speaker output) and press **TEST MIC**. Speak and check whether the input meter moves.
+- If the browser says it cannot use the selected microphone for recognition, set that headset as the system default input and choose **System default microphone** in Holo.
+- Check operating-system microphone privacy settings and reconnect the headset if it disappears.
 - Browser speech recognition may require an internet connection even when Ollama runs locally.
 </details>
 

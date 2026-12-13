@@ -46,3 +46,37 @@ button:disabled{opacity:.38;cursor:not-allowed}
 .toast{position:fixed;z-index:10;left:50%;bottom:22px;transform:translate(-50%,15px);opacity:0;max-width:90vw;padding:11px 15px;border:1px solid rgba(181,119,255,.4);border-radius:10px;background:#140d21;color:#efddff;font-size:10px;text-align:center;transition:.2s;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 @media(max-width:520px){.controller-shell{padding:0 13px}.controller-topbar{height:65px}.header-label{font-size:7px}.back-link{font-size:7px;padding:8px}.controller-card{padding:30px 18px 25px;border-radius:19px}.controller-card h1{font-size:34px}.voice-orb{width:140px;height:140px}.orb-core{width:73px;height:73px}.controller-actions{flex-direction:column}.stop-btn{min-height:42px}.controller-footer{font-size:7px}}
+
+
+/* Select a paired Bluetooth headset or any other OS-provided audio input. */
+.mic-panel{
+  margin:23px 0 17px;padding:15px 16px;
+  border:1px solid rgba(164,112,255,.23);border-radius:14px;
+  background:linear-gradient(145deg,rgba(19,13,30,.88),rgba(7,9,19,.92));
+  text-align:left
+}
+.mic-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mic-panel-heading h2{margin:5px 0 0;color:#e9def8;font:600 14px 'Space Grotesk',sans-serif}
+.device-status{padding:5px 8px;border:1px solid rgba(111,145,255,.25);border-radius:20px;color:#a9c5ff;font-size:7px;font-weight:700;letter-spacing:.1em;white-space:nowrap}
+.device-status.connected{border-color:rgba(82,229,165,.32);color:#9fe8c5}
+.mic-intro,.mic-help{margin:9px 0 11px;color:#9488a5;font-size:9px;line-height:1.65}
+.mic-select-label{display:block;margin-bottom:6px;color:#a99aba;font-size:7px;font-weight:700;letter-spacing:.15em}
+.mic-select{width:100%;min-height:39px;padding:0 10px;border:1px solid rgba(123,139,207,.32);border-radius:9px;outline:none;background:#080914;color:#f0e6ff;font-size:10px}
+.mic-select:focus{border-color:#b27cff;box-shadow:0 0 0 2px rgba(171,109,255,.12)}
+.mic-select option{background:#090812;color:#fff}
+.mic-action-row{display:flex;gap:8px;margin-top:9px}
+.mic-secondary-btn{flex:1;min-height:35px;padding:7px 9px;border:1px solid rgba(101,148,255,.29);border-radius:8px;background:rgba(24,52,105,.19);color:#bad2ff;font-size:7px;font-weight:800;letter-spacing:.08em}
+.mic-secondary-btn:hover:not(:disabled){border-color:#8db5ff;background:rgba(40,77,147,.28)}
+.mic-secondary-btn.active{border-color:rgba(189,129,255,.55);color:#eedcff;background:rgba(104,50,150,.28)}
+.mic-level-row{display:grid;grid-template-columns:auto 1fr 33px;align-items:center;gap:9px;margin-top:13px;color:#9589a6;font-size:7px;font-weight:700;letter-spacing:.1em}
+.mic-meter{height:7px;overflow:hidden;border-radius:10px;background:#171325;border:1px solid rgba(163,118,216,.16)}
+.mic-meter-fill{width:0;height:100%;border-radius:10px;background:linear-gradient(90deg,#7951e9,#c17bff,#69d9c0);box-shadow:0 0 10px rgba(178,109,255,.45);transition:width .08s linear}
+#micLevelValue{text-align:right;color:#c1afe0;font-variant-numeric:tabular-nums}
+.mic-help{margin:9px 0 0}
+.mic-help strong{color:#d8c2f3}
+@media(max-width:520px){
+  .mic-panel{padding:12px 11px;margin:18px 0 14px}
+  .mic-panel-heading h2{font-size:13px}
+  .mic-action-row{gap:6px}
+  .mic-secondary-btn{font-size:6px;padding:7px 6px}
+}

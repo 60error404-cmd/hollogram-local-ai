@@ -3,6 +3,7 @@
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 const net = require('node:net');
+const vm = require('node:vm');
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -154,6 +155,18 @@ async function main() {
         !controllerHtml.includes('id="stopBtn"') || !controllerHtml.includes('VOICE CONSOLE')) {
       throw new Error('Separate /c voice controller page did not load.');
     }
+    for (const controlId of ['microphoneSelect', 'enableMicsBtn', 'testMicBtn', 'micMeterFill']) {
+      if (!controllerHtml.includes('id="' + controlId + '"')) {
+        throw new Error('Bluetooth microphone UI is missing: ' + controlId);
+      }
+    }
+
+    const micCssResponse = await fetch(baseUrl + '/control.css?v=bluetooth-microphone-1');
+    const micCss = await micCssResponse.text();
+    if (!micCssResponse.ok || !micCss.includes('.mic-meter-fill') ||
+        !micCss.includes('.mic-select')) {
+      throw new Error('Bluetooth microphone controls stylesheet did not load.');
+    }
 
     const appResponse = await fetch(baseUrl + '/app.js?v=wireframe-black-1');
     const appSource = await appResponse.text();
@@ -162,11 +175,50 @@ async function main() {
         appSource.includes('drawHologramFaces') || appSource.includes('holoCopies')) {
       throw new Error('New single-face wireframe avatar implementation is missing or legacy prism renderer remains.');
     }
-    const controlScript = await fetch(baseUrl + '/control.js?v=voice-console-1');
+    const controlScript = await fetch(baseUrl + '/control.js?v=bluetooth-microphone-1');
     const controlSource = await controlScript.text();
     if (!controlScript.ok || !controlSource.includes('SpeechRecognition') ||
         !controlSource.includes("fetch('/api/chat'") || !controlSource.includes("'/api/stop'")) {
       throw new Error('Voice controller script is not served or is missing its speech/chat wiring.');
+    }
+    for (const feature of [
+      'navigator.mediaDevices.enumerateDevices',
+      'navigator.mediaDevices.getUserMedia',
+      'recognition.start(microphoneTrack)',
+      'supportsSpeechRecognitionAudioTrack',
+      'OverconstrainedError',
+      "addEventListener('devicechange'"
+    ]) {
+      if (!controlSource.includes(feature)) {
+        throw new Error('Bluetooth microphone flow is missing: ' + feature);
+      }
+    }
+
+    const micCoreResponse = await fetch(baseUrl + '/microphone-core.js?v=bluetooth-microphone-1');
+    const micCoreSource = await micCoreResponse.text();
+    if (!micCoreResponse.ok || !controllerHtml.includes('microphone-core.js')) {
+      throw new Error('Microphone compatibility helper did not load on /c.');
+    }
+    const micSandbox = {};
+    vm.runInNewContext(micCoreSource, micSandbox, { filename: 'microphone-core.js' });
+    const micTools = micSandbox.HoloMicrophone;
+    if (!micTools) throw new Error('Microphone helper did not expose its API.');
+    const chrome135 = 'Mozilla/5.0 Chrome/135.0.0.0 Safari/537.36';
+    const chrome134 = 'Mozilla/5.0 Chrome/134.0.0.0 Safari/537.36';
+    const edge135 = 'Mozilla/5.0 Chrome/135.0.0.0 Safari/537.36 Edg/135.0.0.0';
+    const chromeAndroid = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36';
+    if (!micTools.supportsAudioTrackRecognition(chrome135) ||
+        !micTools.supportsAudioTrackRecognition(edge135) ||
+        micTools.supportsAudioTrackRecognition(chrome134) ||
+        micTools.supportsAudioTrackRecognition(chromeAndroid)) {
+      throw new Error('Microphone audio-track browser compatibility checks failed.');
+    }
+    const defaultConstraints = micTools.getUserMediaConstraints('default');
+    const bluetoothConstraints = micTools.getUserMediaConstraints('paired-bluetooth-device');
+    if (defaultConstraints.video !== false || defaultConstraints.audio.deviceId ||
+        bluetoothConstraints.audio.deviceId.exact !== 'paired-bluetooth-device' ||
+        !micTools.isLikelyBluetoothMicrophone('WH-1000XM Wireless Headset')) {
+      throw new Error('Selected microphone constraints or Bluetooth device-label detection failed.');
     }
 
     const three = await fetch(baseUrl + '/vendor/three.module.js');
