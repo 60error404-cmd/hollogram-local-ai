@@ -357,3 +357,48 @@ a{color:inherit;text-decoration:none}
   .holo-speech-bubble p { font-size:9px; line-height:1.4; }
   .voice-status { display:none; }
 }
+
+
+/* WebGL-free avatar fallback. This keeps the character visible on systems where
+   Chromium or the graphics driver refuses to create a WebGL context. */
+.avatar-fallback {
+  display:none;
+  position:absolute;
+  z-index:2;
+  inset:2% 8% 4%;
+  align-items:center;
+  justify-content:center;
+  pointer-events:none;
+}
+.avatar-fallback.visible { display:flex; }
+.avatar-fallback svg {
+  display:block;
+  width:100%;
+  height:100%;
+  overflow:visible;
+}
+.fallback-human {
+  animation:fallback-float 4.8s ease-in-out infinite;
+}
+.fallback-orbit { transform-origin:210px 475px; animation:fallback-orbit 12s linear infinite; }
+.fallback-mouth { transform-box:fill-box; transform-origin:center; }
+.avatar-stage.avatar-speaking .fallback-mouth {
+  animation:fallback-lips .18s ease-in-out infinite alternate;
+}
+.avatar-stage.hologram .avatar-fallback {
+  inset:1% 7% 3%;
+}
+.avatar-stage.hologram .avatar-fallback svg {
+  filter:drop-shadow(0 0 11px rgba(176,92,255,.28));
+}
+@keyframes fallback-float {
+  0%,100% { transform:translateY(0); }
+  50% { transform:translateY(-7px); }
+}
+@keyframes fallback-orbit {
+  to { transform:rotate(360deg); }
+}
+@keyframes fallback-lips {
+  from { transform:scaleY(.55); }
+  to { transform:scaleY(2.1); }
+}
