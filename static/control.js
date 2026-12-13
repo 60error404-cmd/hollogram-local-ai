@@ -402,7 +402,9 @@ $('microphoneSelect').addEventListener('change', () => {
   saveMicrophoneId(selectedMicrophoneId);
   updateDeviceStatus();
   const selected = getSelectedMicrophone();
-  if (selected && isLikelyBluetoothMicrophone(selected.label)) {
+  if (selectedMicrophoneId !== 'default' && !supportsSpeechRecognitionAudioTrack()) {
+    setMicrophoneHelp('This browser can test the selected microphone, but cannot route it directly to speech recognition. Set this headset as your system default input, choose System default here, or use desktop Chrome/Edge 135+.');
+  } else if (selected && isLikelyBluetoothMicrophone(selected.label)) {
     setMicrophoneHelp('Wireless/headset microphone selected. Test it before starting recognition.');
   } else {
     setMicrophoneHelp('Selected input: ' + (selected && selected.label ? selected.label : 'system default microphone') + '. Test it before starting recognition.');
@@ -535,7 +537,9 @@ async function boot() {
   } catch (error) {
     setMicrophoneHelp('Microphone list is not available yet. Use ENABLE / REFRESH DEVICES after allowing microphone access.');
   }
-  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+  if (!supportsSpeechRecognitionAudioTrack()) {
+    setMicrophoneHelp('Pair your Bluetooth microphone in system settings. This browser can test it, but speech recognition uses the system default input; set your headset as the system default or use desktop Chrome/Edge 135+ for direct device selection.');
+  } else {
     setMicrophoneHelp('Pair your Bluetooth microphone in system Bluetooth settings, then choose ENABLE / REFRESH DEVICES to reveal it here.');
   }
   try {
