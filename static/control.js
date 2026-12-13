@@ -14,16 +14,8 @@ let selectedModel = null;
 let liveText = '';
 
 function getClientId() {
-  try {
-    let value = sessionStorage.getItem('holo-client-id');
-    if (!value) {
-      value = (crypto.randomUUID && crypto.randomUUID()) || ('holo-' + Math.random().toString(36).slice(2));
-      sessionStorage.setItem('holo-client-id', value);
-    }
-    return value;
-  } catch {
-    return 'holo-' + Math.random().toString(36).slice(2);
-  }
+  return (window.crypto && crypto.randomUUID && crypto.randomUUID()) ||
+    ('holo-' + Math.random().toString(36).slice(2));
 }
 function toast(message) {
   const el = $('toast');
@@ -255,6 +247,7 @@ async function boot() {
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
     if (data.type === 'remote-user') { remoteBusy = true; updateButtons(); setStatus('HOLO IS PROCESSING A MESSAGE'); }
+    if (data.type === 'model-sync' && data.model) selectedModel = data.model;
     if (data.type === 'remote-stopped') { remoteBusy = false; updateButtons(); setStatus('ANSWER STOPPED FROM MAIN DISPLAY'); }
     if (data.type === 'remote-error') { remoteBusy = false; updateButtons(); setStatus('MAIN DISPLAY REQUEST FAILED'); }
     if (data.type === 'remote-assistant') { remoteBusy = false; updateButtons(); setStatus('HOLO REPLIED ON MAIN DISPLAY'); }
