@@ -148,6 +148,11 @@ async function main() {
         html.includes('>History<') || html.includes('>Settings<') || html.includes('>About<')) {
       throw new Error('Main page must link to /c and omit the old in-hologram mic and unused navigation.');
     }
+    for (const requiredId of ['holoSpeechBubble', 'holoSpeechText', 'voiceStatus', 'testVoiceBtn']) {
+      if (!html.includes('id="' + requiredId + '"')) {
+        throw new Error('Main page is missing speech UI element: ' + requiredId);
+      }
+    }
 
     const controllerPage = await fetch(baseUrl + '/c');
     const controllerHtml = await controllerPage.text();
@@ -168,12 +173,34 @@ async function main() {
       throw new Error('Bluetooth microphone controls stylesheet did not load.');
     }
 
-    const appResponse = await fetch(baseUrl + '/app.js?v=wireframe-black-1');
+    const appResponse = await fetch(baseUrl + '/app.js?v=holo-speech-lips-2');
     const appSource = await appResponse.text();
     if (!appResponse.ok || !appSource.includes('violet wireframe human bust') ||
         !appSource.includes('function getAvatarCameraDistance') ||
         appSource.includes('drawHologramFaces') || appSource.includes('holoCopies')) {
       throw new Error('New single-face wireframe avatar implementation is missing or legacy prism renderer remains.');
+    }
+    for (const feature of [
+      'function setHologramSpeech(text)',
+      'utterance.onstart',
+      'utterance.onend',
+      'utterance.onerror',
+      'speechSynthesis.speak(utterance)',
+      'mouth = new THREE.Group()',
+      'mouth.scale.y +=',
+      'utterance.onboundary'
+    ]) {
+      if (!appSource.includes(feature)) throw new Error('Speech/lip-sync code is missing: ' + feature);
+    }
+
+    const displayCssResponse = await fetch(baseUrl + '/style.css?v=holo-speech-lips-2');
+    const displayCss = await displayCssResponse.text();
+    if (!displayCssResponse.ok ||
+        !displayCss.includes('.avatar-stage.hologram,') ||
+        !displayCss.includes('background:#000000 !important') ||
+        !displayCss.includes('.holo-speech-bubble') ||
+        !displayCss.includes('.avatar-stage.hologram::before { display:none !important; }')) {
+      throw new Error('Pure-black hologram and speech-bubble styles did not load.');
     }
 
     // Every DOM ID referenced by app.js must exist on the main page, unless

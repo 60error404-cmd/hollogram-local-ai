@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=wireframe-black-1">
+  <link rel="stylesheet" href="/style.css?v=holo-speech-lips-2">
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -44,6 +44,10 @@
           <div class="avatar-aura aura-one"></div>
           <div class="avatar-aura aura-two"></div>
           <canvas id="avatarCanvas" aria-label="Animated purple wireframe human hologram"></canvas>
+          <div id="holoSpeechBubble" class="holo-speech-bubble" aria-live="polite" aria-atomic="true">
+            <span class="bubble-speaker">HOLO <i>VOICE RESPONSE</i></span>
+            <p id="holoSpeechText">Hello! I'm Holo. How can I help you?</p>
+          </div>
           <div class="scanline"></div>
           <div class="avatar-caption"><span class="caption-dot"></span><span id="avatarState">INITIALIZING AVATAR</span></div>
           <div class="avatar-bottom">
@@ -86,7 +90,8 @@
           <div class="voice-output">
             <label for="voiceSelect">VOICE</label>
             <select id="voiceSelect" aria-label="Spoken voice"><option value="auto">Auto voice</option></select>
-            <button id="testVoiceBtn" class="test-voice-btn" type="button">TEST</button>
+            <button id="testVoiceBtn" class="test-voice-btn" type="button">TEST VOICE</button>
+            <span id="voiceStatus" class="voice-status" role="status" aria-live="polite">VOICE READY</span>
           </div>
         </div>
 
@@ -105,6 +110,6 @@
     </footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/app.js?v=wireframe-black-1"></script>
+  <script type="module" src="/app.js?v=holo-speech-lips-2"></script>
 </body>
 </html>

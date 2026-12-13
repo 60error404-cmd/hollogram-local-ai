@@ -27,6 +27,8 @@ let camera = null;
 let head = null;
 let torso = null;
 let mouth = null;
+let mouthPulse = 0;
+let lastHologramSpeech = "Hello! I'm Holo. How can I help you?";
 let eyes = [];
 let core = null;
 let coreLight = null;
@@ -57,6 +59,21 @@ function toast(message) {
   el.classList.add('show');
   clearTimeout(toast.timer);
   toast.timer = setTimeout(() => el.classList.remove('show'), 3600);
+}
+
+function setVoiceStatus(message, state = '') {
+  const element = $('voiceStatus');
+  if (!element) return;
+  element.textContent = message;
+  element.classList.remove('speaking', 'error', 'ready');
+  if (state) element.classList.add(state);
+}
+
+function setHologramSpeech(text) {
+  const clean = String(text || '').trim();
+  if (clean) lastHologramSpeech = clean.slice(0, 1200);
+  const bubble = $('holoSpeechText');
+  if (bubble) bubble.textContent = lastHologramSpeech;
 }
 
 function addMessage(role, text, options = {}) {
@@ -121,6 +138,7 @@ function connectEvents() {
     try { data = JSON.parse(event.data); } catch { return; }
     if (data.type === 'remote-user') {
       remoteBusy = true;
+      setHologramSpeech('Listening to your message…');
       updateStopButtons();
       conversation.push({ role: 'user', content: data.content });
       conversation = trimClientConversation(conversation);
@@ -130,6 +148,7 @@ function connectEvents() {
       updateStopButtons();
       const lastUser = [...conversation].reverse().find(message => message.role === 'user');
       const answer = normalizeAssistantReply(data.content, lastUser && lastUser.content);
+      setHologramSpeech(answer);
       conversation.push({ role: 'assistant', content: answer });
       conversation = trimClientConversation(conversation);
       addMessage('assistant', answer, { remote: true });
@@ -283,6 +302,7 @@ async function sendMessage(text) {
   }
   conversation.push({ role: 'user', content: clean });
   conversation = trimClientConversation(conversation);
+  setHologramSpeech('Thinking about your message…');
   addMessage('user', clean);
   input.value = '';
   resizeInput();
@@ -301,10 +321,12 @@ async function sendMessage(text) {
     const result = await streamChat(messagesForRequest(), token => {
       streamedText += token;
       replyElement.textContent = streamedText;
+      setHologramSpeech(streamedText);
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }, controller.signal);
     const finalReply = normalizeAssistantReply(result.reply, clean);
     replyElement.textContent = finalReply;
+    setHologramSpeech(finalReply);
     conversation.push({ role: 'assistant', content: finalReply });
     conversation = trimClientConversation(conversation);
     if (result.model) $('activeModel').textContent = result.model;
@@ -416,59 +438,126 @@ function loadVoices() {
 
 function speak(text) {
   if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
-    toast('Spoken output is not available in this browser.');
+    setVoiceStatus('TTS NOT SUPPORTED', 'error');
+    toast('Spoken output is not available in this browser. Try current Chrome or Edge.');
     return false;
   }
+
   const clean = prepareSpeechText(text);
-  if (!clean) return false;
+  if (!clean) {
+    setVoiceStatus('NO SPEAKABLE TEXT', 'error');
+    return false;
+  }
+
+  // Voice lists are allowed to populate asynchronously. Refresh them at the moment
+  // of playback so the first answer does not depend on voiceschanged having fired.
+  try {
+    const availableVoices = speechSynthesis.getVoices();
+    if (availableVoices && availableVoices.length) {
+      voices = availableVoices;
+      defaultSpeechVoice = chooseDefaultVoice();
+      loadVoices();
+    }
+  } catch (error) {
+    console.warn('Could not refresh speech voices:', error);
+  }
+
   stopSpeech();
   const job = speechRequestId;
-  const selected = $('voiceSelect').value;
-  const voice = selected !== 'auto' ? voices[Number(selected)] : defaultSpeechVoice;
+  const selected = $('voiceSelect') ? $('voiceSelect').value : 'auto';
+  const selectedVoice = selected !== 'auto' ? voices[Number(selected)] : null;
+  const voice = selectedVoice || defaultSpeechVoice || voices.find(item => item.default) || voices[0] || null;
   const utterance = new SpeechSynthesisUtterance(clean);
   utterance.lang = (voice && voice.lang) || navigator.language || 'en-US';
   if (voice) utterance.voice = voice;
-  utterance.rate = 0.94;
-  utterance.pitch = 0.72;
+  utterance.rate = 0.96;
+  utterance.pitch = 0.78;
   utterance.volume = 1;
+
+  let started = false;
+  let startWatchdog = null;
   utterance.onstart = () => {
     if (job !== speechRequestId) return;
+    started = true;
+    if (startWatchdog) clearTimeout(startWatchdog);
     speaking = true;
+    setVoiceStatus('SPEAKING', 'speaking');
     $('avatarState').textContent = 'SPEAKING';
     setExpression('speaking');
     updateStopButtons();
   };
+  utterance.onboundary = event => {
+    if (job !== speechRequestId) return;
+    if (event.name === 'word' || event.charLength > 0) {
+      mouthPulse = Math.min(0.75, mouthPulse + 0.42);
+    }
+  };
   utterance.onend = () => {
     if (job !== speechRequestId) return;
+    if (startWatchdog) clearTimeout(startWatchdog);
     speaking = false;
+    mouthPulse = 0;
+    setVoiceStatus('VOICE READY', 'ready');
     $('avatarState').textContent = 'READY';
     setExpression('neutral');
     updateStopButtons();
   };
   utterance.onerror = event => {
     if (job !== speechRequestId) return;
+    if (startWatchdog) clearTimeout(startWatchdog);
     speaking = false;
+    mouthPulse = 0;
+    setVoiceStatus('VOICE ERROR', 'error');
     updateStopButtons();
-    if (!['canceled', 'interrupted'].includes(event.error)) toast('Speech output failed: ' + event.error);
+    const reason = event.error || 'unknown speech error';
+    console.error('Holo speech synthesis error:', reason);
+    if (!['canceled', 'interrupted'].includes(reason)) {
+      toast('Voice output failed: ' + reason + '. Check your system output device and browser voices.');
+    }
   };
+
+  setVoiceStatus('STARTING VOICE…');
   try {
-    speechSynthesis.resume();
-    speechSynthesis.speak(utterance);
+    // Some browser speech engines remain paused after cancel(). Give the queue a
+    // short reset window, then explicitly resume and enqueue this utterance.
+    speechSynthesis.cancel();
+    setTimeout(() => {
+      if (job !== speechRequestId) return;
+      try {
+        speechSynthesis.resume();
+        speechSynthesis.speak(utterance);
+        startWatchdog = setTimeout(() => {
+          if (job !== speechRequestId || started || speaking) return;
+          if (!speechSynthesis.speaking && !speechSynthesis.pending) {
+            setVoiceStatus('VOICE DID NOT START', 'error');
+            toast('The browser did not start speech. Press TEST VOICE and check your computer sound output.');
+          }
+        }, 2800);
+      } catch (error) {
+        setVoiceStatus('VOICE ERROR', 'error');
+        toast('Could not start spoken output: ' + error.message);
+      }
+    }, 70);
     return true;
   } catch (error) {
-    toast('Could not start speech: ' + error.message);
+    setVoiceStatus('VOICE ERROR', 'error');
+    toast('Could not start spoken output: ' + error.message);
     return false;
   }
 }
 function stopSpeech() {
   speechRequestId += 1;
   if ('speechSynthesis' in window) {
-    try { speechSynthesis.cancel(); } catch {}
+    try {
+      speechSynthesis.cancel();
+      speechSynthesis.resume();
+    } catch {}
   }
   speaking = false;
+  mouthPulse = 0;
+  setVoiceStatus('VOICE READY', 'ready');
   updateStopButtons();
 }
-
 async function stopAnswer() {
   const wasActive = Boolean(activeChatAbortController || speaking);
   if (activeChatAbortController) activeChatAbortController.abort();
@@ -489,7 +578,8 @@ $('chatStopBtn').addEventListener('click', stopAnswer);
 const stopVoiceButton = $('stopVoiceBtn');
 if (stopVoiceButton) stopVoiceButton.addEventListener('click', stopAnswer);
 $('testVoiceBtn').addEventListener('click', () => {
-  if (speak('Voice test. Holo is ready.')) toast('Voice test started. Check your speakers.');
+  const started = speak('Voice test. Holo is ready. Can you hear this message?');
+  if (started) setVoiceStatus('VOICE TEST QUEUED');
 });
 function updateStopButtons() {
   const enabled = busy || remoteBusy || speaking;
@@ -506,6 +596,7 @@ function setMode(next) {
   $('mode3dBtn').classList.toggle('active', !hologram);
   $('modeHoloBtn').classList.toggle('active', hologram);
   $('avatarState').textContent = speaking ? 'SPEAKING' : (hologram ? 'HOLOGRAM PROJECTION' : 'READY');
+  if (hologram) setHologramSpeech(lastHologramSpeech);
   setTimeout(resizeAvatar, 50);
 }
 $('fullscreenBtn').addEventListener('click', toggleFullscreen);
@@ -630,8 +721,18 @@ function initAvatar() {
     }
     addTube(head, [[0,0.06,0.59],[0,-0.12,0.62],[0.04,-0.28,0.58],[0,-0.34,0.58]], 0.012, wireBright);
     addTube(head, [[-0.12,-0.35,0.56],[0,-0.39,0.61],[0.12,-0.35,0.56]], 0.009, glow);
-    mouth = addEllipse(head, 0, -0.48, 0.575, 0.19, 0.045, glow);
-    addTube(head, [[-0.18,-0.49,0.56],[-0.1,-0.55,0.58],[0,-0.56,0.59],[0.1,-0.55,0.58],[0.18,-0.49,0.56]], 0.008, wireBright);
+
+    mouth = new THREE.Group();
+    mouth.position.set(0, -0.48, 0.59);
+    head.add(mouth);
+    const mouthCavity = new THREE.Mesh(
+      new THREE.CircleGeometry(0.135, 32),
+      new THREE.MeshBasicMaterial({ color: 0x10051b, side: THREE.DoubleSide })
+    );
+    mouthCavity.scale.y = 0.28;
+    mouth.add(mouthCavity);
+    addEllipse(mouth, 0, 0, 0.018, 0.17, 0.048, glow);
+    addTube(mouth, [[-0.145,-0.006,0.02],[-0.08,-0.035,0.025],[0,-0.04,0.03],[0.08,-0.035,0.025],[0.145,-0.006,0.02]], 0.007, wireBright);
 
     const halo = new THREE.Mesh(
       new THREE.TorusGeometry(1.16, 0.008, 8, 120),
@@ -703,10 +804,6 @@ function setExpression(next) {
     concerned: 'ATTENTIVE'
   };
   $('expressionLabel').textContent = labels[next] || 'NEUTRAL';
-  if (mouth) {
-    const amount = next === 'speaking' ? 0.075 : next === 'happy' ? 0.06 : 0.045;
-    mouth.scale.y = amount / 0.045;
-  }
 }
 function animate() {
   requestAnimationFrame(animate);
@@ -722,6 +819,14 @@ function animate() {
   if (coreLight) coreLight.intensity = 4.6 + Math.sin(time * 1.8) * 0.8;
   const pulse = 0.75 + (Math.sin(time * 3) + 1) * 0.12;
   eyes.forEach(eye => eye.scale.setScalar(pulse));
+  if (mouth) {
+    // Word-boundary events add emphasis; the continuous movement keeps lips
+    // animated on voices/browsers which do not emit boundary events.
+    const rhythmicOpen = Math.abs(Math.sin(time * 10.5)) * 0.62;
+    const openAmount = speaking ? 0.34 + rhythmicOpen + mouthPulse : (expression === 'happy' ? 0.38 : 0.22);
+    mouth.scale.y += (openAmount - mouth.scale.y) * 0.34;
+    mouthPulse *= 0.84;
+  }
   renderer.render(scene, camera);
 }
 
@@ -741,9 +846,11 @@ modelSelect.addEventListener('change', async () => {
 async function boot() {
   appShell.classList.remove('hidden');
   initAvatar();
+  setHologramSpeech(lastHologramSpeech);
   if ('speechSynthesis' in window) {
     loadVoices();
-    speechSynthesis.onvoiceschanged = loadVoices;
+    if (typeof speechSynthesis.addEventListener === 'function') speechSynthesis.addEventListener('voiceschanged', loadVoices);
+    else speechSynthesis.onvoiceschanged = loadVoices;
   }
   connectEvents();
   await loadConversation();
