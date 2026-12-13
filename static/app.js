@@ -35,16 +35,8 @@ let preferredModelFromSession = null;
 const clock = new THREE.Clock();
 
 function getClientId() {
-  try {
-    let value = sessionStorage.getItem('holo-client-id');
-    if (!value) {
-      value = (crypto.randomUUID && crypto.randomUUID()) || ('holo-' + Math.random().toString(36).slice(2));
-      sessionStorage.setItem('holo-client-id', value);
-    }
-    return value;
-  } catch {
-    return 'holo-' + Math.random().toString(36).slice(2);
-  }
+  return (window.crypto && crypto.randomUUID && crypto.randomUUID()) ||
+    ('holo-' + Math.random().toString(36).slice(2));
 }
 
 async function api(path, options = {}) {
@@ -159,6 +151,9 @@ function connectEvents() {
       toast('The answer was stopped from the voice console.');
       setExpression('neutral');
       processQueuedMessages();
+    } else if (data.type === 'model-sync') {
+      if (data.model && [...modelSelect.options].some(option => option.value === data.model)) modelSelect.value = data.model;
+      $('activeModel').textContent = data.model || '';
     } else if (data.type === 'conversation-sync') {
       if (Array.isArray(data.messages)) {
         const system = data.messages.find(message => message.role === 'system') || { role: 'system', content: SYSTEM_PROMPT };
@@ -484,8 +479,8 @@ $('testVoiceBtn').addEventListener('click', () => {
 });
 function updateStopButtons() {
   const enabled = busy || remoteBusy || speaking;
-  $('chatStopBtn').disabled = !enabled;
-  $('stopVoiceBtn').disabled = !enabled;
+  if ($('chatStopBtn')) $('chatStopBtn').disabled = !enabled;
+  if ($('stopVoiceBtn')) $('stopVoiceBtn').disabled = !enabled;
 }
 
 $('mode3dBtn').addEventListener('click', () => setMode('3d'));
@@ -715,6 +710,19 @@ function animate() {
   eyes.forEach(eye => eye.scale.setScalar(pulse));
   renderer.render(scene, camera);
 }
+
+modelSelect.addEventListener('change', async () => {
+  if (!modelSelect.value) return;
+  $('activeModel').textContent = modelSelect.value;
+  try {
+    await api('/api/model', {
+      method: 'POST',
+      body: JSON.stringify({ model: modelSelect.value, clientId })
+    });
+  } catch (error) {
+    toast('Could not save model selection: ' + error.message);
+  }
+});
 
 async function boot() {
   appShell.classList.remove('hidden');
