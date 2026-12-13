@@ -188,6 +188,16 @@ async function main() {
       throw new Error('Shared conversation endpoint did not initialize correctly.');
     }
 
+    const saveModel = await fetch(baseUrl + '/api/model', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'mock-second-model:latest', clientId: 'display-tab' })
+    });
+    const saveModelData = await saveModel.json();
+    if (!saveModel.ok || saveModelData.model !== 'mock-second-model:latest') {
+      throw new Error('Shared model selection endpoint failed.');
+    }
+
     const eventsResponse = await fetch(baseUrl + '/api/events?clientId=display-tab');
     if (!eventsResponse.ok || !eventsResponse.headers.get('content-type')?.includes('text/event-stream')) {
       throw new Error('Shared browser event stream did not open.');
