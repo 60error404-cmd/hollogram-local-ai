@@ -465,12 +465,14 @@ async function stopAnswer() {
   if (activeChatAbortController) activeChatAbortController.abort();
   stopSpeech();
   try {
-    await api('/api/stop', {
+    const result = await api('/api/stop', {
       method: 'POST',
       body: JSON.stringify({ clientId })
     });
+    if (result.stopped && remoteBusy) remoteBusy = false;
   } catch {}
   updateStopButtons();
+  processQueuedMessages();
   if (wasActive) toast('Stopping the current answer…');
   setExpression('neutral');
 }
