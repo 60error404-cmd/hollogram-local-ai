@@ -486,7 +486,8 @@ async function stopAnswer() {
   setExpression('neutral');
 }
 $('chatStopBtn').addEventListener('click', stopAnswer);
-$('stopVoiceBtn').addEventListener('click', stopAnswer);
+const stopVoiceButton = $('stopVoiceBtn');
+if (stopVoiceButton) stopVoiceButton.addEventListener('click', stopAnswer);
 $('testVoiceBtn').addEventListener('click', () => {
   if (speak('Voice test. Holo is ready.')) toast('Voice test started. Check your speakers.');
 });

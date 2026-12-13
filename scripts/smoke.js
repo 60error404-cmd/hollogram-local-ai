@@ -175,6 +175,21 @@ async function main() {
         appSource.includes('drawHologramFaces') || appSource.includes('holoCopies')) {
       throw new Error('New single-face wireframe avatar implementation is missing or legacy prism renderer remains.');
     }
+
+    // Every DOM ID referenced by app.js must exist on the main page, unless
+    // the reference is explicitly guarded because it belongs to another page.
+    const mainIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g), match => match[1]));
+    const referencedIds = new Set(Array.from(appSource.matchAll(/\$\(['"]([^'"]+)['"]\)/g), match => match[1]));
+    const missingMainIds = Array.from(referencedIds).filter(id => !mainIds.has(id));
+    for (const id of missingMainIds) {
+      const guarded = appSource.includes("if ($('" + id + "'))") ||
+        appSource.includes("const stopVoiceButton = $('" + id + "')");
+      if (!guarded) throw new Error('Main-page script references a missing unguarded element: ' + id);
+    }
+    if (!appSource.includes("if (stopVoiceButton) stopVoiceButton.addEventListener('click', stopAnswer)")) {
+      throw new Error('Optional voice-console button must not block main avatar startup.');
+    }
+
     const controlScript = await fetch(baseUrl + '/control.js?v=bluetooth-microphone-1');
     const controlSource = await controlScript.text();
     if (!controlScript.ok || !controlSource.includes('SpeechRecognition') ||
