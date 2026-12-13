@@ -9,7 +9,7 @@ A violet wireframe avatar, a minimal black neon workspace, live chat, spoken rep
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Ollama](https://img.shields.io/badge/AI-Ollama-black?logo=ollama)](https://ollama.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-8b5cf6.svg)](LICENSE)
-[![Windows and Linux](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-5264ae)](#requirements)
+[![Windows and Linux](https://img.shields.io/badge/Platforms-Windows%20%7C%20Linux-5264ae)](#quick-start)
 [![Holo checks](https://github.com/60error404-cmd/hollogram-local-ai/actions/workflows/ci.yml/badge.svg)](https://github.com/60error404-cmd/hollogram-local-ai/actions/workflows/ci.yml)
 
 <br>
