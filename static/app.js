@@ -12,6 +12,7 @@ const clientId = getClientId();
 
 let conversation = [{ role: 'system', content: SYSTEM_PROMPT }];
 let busy = false;
+let remoteBusy = false;
 let mode = '3d';
 let expression = 'neutral';
 let activeChatAbortController = null;
@@ -127,10 +128,14 @@ function connectEvents() {
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
     if (data.type === 'remote-user') {
+      remoteBusy = true;
+      updateStopButtons();
       conversation.push({ role: 'user', content: data.content });
       conversation = trimClientConversation(conversation);
       addMessage('user', data.content, { remote: true });
     } else if (data.type === 'remote-assistant') {
+      remoteBusy = false;
+      updateStopButtons();
       const lastUser = [...conversation].reverse().find(message => message.role === 'user');
       const answer = normalizeAssistantReply(data.content, lastUser && lastUser.content);
       conversation.push({ role: 'assistant', content: answer });
@@ -140,13 +145,20 @@ function connectEvents() {
       setExpression('happy');
       if ($('speakReplies').checked) speak(answer);
       else setTimeout(() => setExpression('neutral'), 1000);
+      processQueuedMessages();
     } else if (data.type === 'remote-error') {
+      remoteBusy = false;
+      updateStopButtons();
       addMessage('assistant', 'I could not complete the request: ' + data.message, { remote: true });
       toast(data.message);
       setExpression('concerned');
+      processQueuedMessages();
     } else if (data.type === 'remote-stopped') {
+      remoteBusy = false;
+      updateStopButtons();
       toast('The answer was stopped from the voice console.');
       setExpression('neutral');
+      processQueuedMessages();
     } else if (data.type === 'conversation-sync') {
       if (Array.isArray(data.messages)) {
         const system = data.messages.find(message => message.role === 'system') || { role: 'system', content: SYSTEM_PROMPT };
@@ -158,6 +170,10 @@ function connectEvents() {
   stream.onerror = () => {
     $('connectionLabel').textContent = 'RECONNECTING SESSION';
   };
+}
+
+function processQueuedMessages() {
+  if (!busy && !remoteBusy && queuedMessages.length) sendMessage(queuedMessages.shift());
 }
 
 function trimClientConversation(messages) {
@@ -263,7 +279,7 @@ function normalizeAssistantReply(reply, userMessage) {
 async function sendMessage(text) {
   const clean = String(text || '').trim();
   if (!clean) return;
-  if (busy) {
+  if (busy || remoteBusy) {
     queuedMessages.push(clean);
     toast('Message added to the queue.');
     return;
@@ -314,8 +330,7 @@ async function sendMessage(text) {
     $('sendBtn').disabled = false;
     $('thinkingBar').classList.add('hidden');
     updateStopButtons();
-    const next = queuedMessages.shift();
-    if (next) sendMessage(next);
+    processQueuedMessages();
   }
 }
 
@@ -468,7 +483,7 @@ $('testVoiceBtn').addEventListener('click', () => {
   if (speak('Voice test. Holo is ready.')) toast('Voice test started. Check your speakers.');
 });
 function updateStopButtons() {
-  const enabled = busy || speaking;
+  const enabled = busy || remoteBusy || speaking;
   $('chatStopBtn').disabled = !enabled;
   $('stopVoiceBtn').disabled = !enabled;
 }
