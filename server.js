@@ -7,6 +7,10 @@ const { Agent, fetch: ollamaFetch } = require('undici');
 
 const ROOT = __dirname;
 const STATIC_DIR = path.join(ROOT, 'static');
+const eventClients = new Set();
+let sharedConversation = [];
+let activeChatController = null;
+let activeChatClientId = null;
 
 function loadEnv(file) {
   if (!fs.existsSync(file)) return;
@@ -29,6 +33,7 @@ const PORT = Number.parseInt(process.env.PORT || '8000', 10);
 const OLLAMA_BASE_URL = (process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
 const OLLAMA_MODEL = (process.env.OLLAMA_MODEL || '').trim();
 const ollamaDispatcher = new Agent({ connectTimeout: 0, headersTimeout: 0, bodyTimeout: 0 });
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -68,6 +73,42 @@ async function readJson(req, limit = 2 * 1024 * 1024) {
   }
 }
 
+function validateMessages(input) {
+  if (!Array.isArray(input) || input.length < 1 || input.length > 40) {
+    throw Object.assign(new Error('Send between 1 and 40 chat messages.'), { status: 400 });
+  }
+  const messages = [];
+  for (const message of input) {
+    if (!message || !['system', 'user', 'assistant'].includes(message.role) ||
+        typeof message.content !== 'string' || !message.content.trim() || message.content.length > 20000) {
+      throw Object.assign(new Error('A chat message has an invalid role or content.'), { status: 400 });
+    }
+    messages.push({ role: message.role, content: message.content });
+  }
+  return messages;
+}
+
+function trimConversation(messages) {
+  if (messages.length <= 40) return messages;
+  const system = messages.find(message => message.role === 'system');
+  const rest = messages.filter(message => message.role !== 'system').slice(-39);
+  return system ? [system, ...rest] : rest;
+}
+
+function writeEvent(res, event) {
+  if (!res.destroyed && !res.writableEnded) {
+    res.write('data: ' + JSON.stringify(event) + '\n\n');
+  }
+}
+
+function broadcastEvent(event) {
+  const payload = { ...event, timestamp: Date.now() };
+  for (const client of eventClients) {
+    if (payload.clientId && client.clientId === payload.clientId) continue;
+    writeEvent(client.res, payload);
+  }
+}
+
 async function ollamaRequest(endpoint, options = {}) {
   return ollamaFetch(OLLAMA_BASE_URL + endpoint, {
     ...options,
@@ -80,9 +121,10 @@ async function listModels() {
   let response;
   try {
     response = await ollamaRequest('/api/tags');
-  } catch (error) {
-    const detail = 'Cannot reach Ollama at ' + OLLAMA_BASE_URL + '. Check OLLAMA_BASE_URL and make sure the Ollama service is running.';
-    throw Object.assign(new Error(detail), { status: 503 });
+  } catch {
+    throw Object.assign(new Error(
+      'Cannot reach Ollama at ' + OLLAMA_BASE_URL + '. Check OLLAMA_BASE_URL and make sure the Ollama service is running.'
+    ), { status: 503 });
   }
   if (!response.ok) {
     const detail = (await response.text()).slice(0, 600);
@@ -92,35 +134,79 @@ async function listModels() {
   const models = Array.isArray(data.models)
     ? data.models.map(item => item && item.name).filter(Boolean)
     : [];
-  const model = OLLAMA_MODEL || models[0] || null;
+  const configuredModelAvailable = Boolean(OLLAMA_MODEL && models.includes(OLLAMA_MODEL));
+  const model = configuredModelAvailable ? OLLAMA_MODEL : (models[0] || null);
   return {
     models,
     model,
-    modelSource: OLLAMA_MODEL ? 'configured' : 'auto'
+    modelSource: configuredModelAvailable ? 'configured' : 'auto',
+    configurationWarning: OLLAMA_MODEL && !configuredModelAvailable
+      ? 'OLLAMA_MODEL is not installed. Holo selected the first available model instead.'
+      : null
   };
 }
 
+async function handleEvents(req, res, url) {
+  const clientId = String(url.searchParams.get('clientId') || '').slice(0, 100);
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream; charset=utf-8',
+    'Cache-Control': 'no-cache, no-transform',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no'
+  });
+  if (typeof res.flushHeaders === 'function') res.flushHeaders();
+  res.write(': Holo event stream connected\n\n');
+  const client = { res, clientId };
+  eventClients.add(client);
+  const heartbeat = setInterval(() => {
+    if (!res.destroyed && !res.writableEnded) res.write(': keep-alive\n\n');
+  }, 15000);
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    eventClients.delete(client);
+  });
+}
 
-function sendSse(res, event) {
-  if (!res.destroyed && !res.writableEnded) {
-    res.write('data: ' + JSON.stringify(event) + '\n\n');
+async function handleConversation(req, res) {
+  if (req.method === 'GET') {
+    return json(res, 200, { messages: sharedConversation });
   }
+  if (req.method === 'POST') {
+    const body = await readJson(req);
+    const messages = validateMessages(body.messages);
+    sharedConversation = trimConversation(messages);
+    broadcastEvent({
+      type: 'conversation-sync',
+      messages: sharedConversation,
+      clientId: String(body.clientId || '').slice(0, 100)
+    });
+    return json(res, 200, { ok: true, messages: sharedConversation });
+  }
+  return json(res, 405, { detail: 'Method not allowed.' });
+}
+
+async function handleStop(req, res) {
+  if (req.method !== 'POST') return json(res, 405, { detail: 'Method not allowed.' });
+  const body = await readJson(req).catch(() => ({}));
+  const clientId = String(body.clientId || '').slice(0, 100);
+  const wasActive = Boolean(activeChatController);
+  if (activeChatController) activeChatController.abort();
+  broadcastEvent({ type: 'remote-stopped', clientId });
+  return json(res, 200, { ok: true, stopped: wasActive });
 }
 
 async function handleChat(req, res) {
   const body = await readJson(req);
-  if (!Array.isArray(body.messages) || body.messages.length < 1 || body.messages.length > 40) {
-    return json(res, 400, { detail: 'Send between 1 and 40 chat messages.' });
+  const messages = validateMessages(body.messages);
+  const clientId = String(body.clientId || '').slice(0, 100);
+
+  if (activeChatController) {
+    return json(res, 409, { detail: 'Holo is already answering. Stop the current answer before sending another message.' });
   }
 
-  const messages = [];
-  for (const message of body.messages) {
-    if (!message || !['system', 'user', 'assistant'].includes(message.role) ||
-        typeof message.content !== 'string' || !message.content.trim() || message.content.length > 20000) {
-      return json(res, 400, { detail: 'A chat message has an invalid role or content.' });
-    }
-    messages.push({ role: message.role, content: message.content });
-  }
+  const controller = new AbortController();
+  activeChatController = controller;
+  activeChatClientId = clientId;
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -132,22 +218,45 @@ async function handleChat(req, res) {
   if (typeof res.flushHeaders === 'function') res.flushHeaders();
   res.write(': Holo is waiting for Ollama\n\n');
 
-  // Keep the browser/tunnel connection active while an Ollama model is loading or thinking.
+  let replyText = '';
+  let selectedModel = null;
+  let modelSource = 'auto';
+  let completed = false;
+  let clientDisconnected = false;
+
+  const latestUser = [...messages].reverse().find(message => message.role === 'user');
+  sharedConversation = trimConversation(messages);
+  if (latestUser) {
+    broadcastEvent({ type: 'remote-user', content: latestUser.content, clientId });
+  }
+
   const heartbeat = setInterval(() => {
     if (!res.destroyed && !res.writableEnded) res.write(': keep-alive\n\n');
   }, 10000);
 
+  res.on('close', () => {
+    if (!res.writableEnded) {
+      clientDisconnected = true;
+      controller.abort();
+    }
+  });
+
   try {
     const selected = await listModels();
-    if (!selected.model) {
-      sendSse(res, { type: 'error', message: 'No Ollama models are installed. Pull a chat model and try again.' });
-      return;
+    selectedModel = body.model || selected.model;
+    if (!selectedModel || !selected.models.length) {
+      throw new Error('No Ollama models are installed. Pull a chat model and try again.');
     }
+    if (!selected.models.includes(selectedModel)) {
+      throw Object.assign(new Error('The selected model is not installed. Refresh the model list and choose an available model.'), { status: 400 });
+    }
+    modelSource = selectedModel === OLLAMA_MODEL ? 'configured' : 'selected';
 
     const upstream = await ollamaRequest('/api/chat', {
       method: 'POST',
+      signal: controller.signal,
       body: JSON.stringify({
-        model: selected.model,
+        model: selectedModel,
         messages,
         stream: true,
         options: {
@@ -161,14 +270,12 @@ async function handleChat(req, res) {
 
     if (!upstream.ok) {
       const detail = (await upstream.text()).slice(0, 1200);
-      sendSse(res, { type: 'error', message: 'Ollama error (' + upstream.status + '): ' + detail });
-      return;
+      throw new Error('Ollama error (' + upstream.status + '): ' + detail);
     }
 
     const reader = upstream.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    let replyText = '';
     let finished = false;
 
     function processOllamaLine(rawLine) {
@@ -177,29 +284,18 @@ async function handleChat(req, res) {
       let data;
       try { data = JSON.parse(line); }
       catch { return; }
-      if (data.error) {
-        sendSse(res, { type: 'error', message: String(data.error) });
-        finished = true;
-        return;
-      }
+      if (data.error) throw new Error(String(data.error));
       const token = data.message && typeof data.message.content === 'string'
         ? data.message.content
         : '';
       if (token) {
         replyText += token;
-        sendSse(res, { type: 'token', content: token });
+        writeEvent(res, { type: 'token', content: token });
       }
-      if (data.done) {
-        sendSse(res, {
-          type: 'done',
-          model: selected.model,
-          modelSource: selected.modelSource
-        });
-        finished = true;
-      }
+      if (data.done) finished = true;
     }
 
-    while (!finished) {
+    while (!finished && !controller.signal.aborted) {
       const chunk = await reader.read();
       if (chunk.done) break;
       buffer += decoder.decode(chunk.value, { stream: true });
@@ -212,54 +308,68 @@ async function handleChat(req, res) {
       }
     }
 
-    if (!finished) {
+    if (!finished && !controller.signal.aborted) {
       buffer += decoder.decode();
       if (buffer.trim()) processOllamaLine(buffer);
     }
-    if (!finished) {
-      if (replyText) {
-        sendSse(res, { type: 'done', model: selected.model, modelSource: selected.modelSource });
-      } else {
-        sendSse(res, { type: 'error', message: 'Ollama closed the stream without returning a reply.' });
-      }
+
+    if (controller.signal.aborted) {
+      writeEvent(res, { type: 'stopped' });
+      broadcastEvent({ type: 'remote-stopped', clientId });
+    } else if (replyText) {
+      completed = true;
+      sharedConversation = trimConversation([...messages, { role: 'assistant', content: replyText }]);
+      writeEvent(res, { type: 'done', model: selectedModel, modelSource });
+      broadcastEvent({ type: 'remote-assistant', content: replyText, model: selectedModel, clientId });
+    } else if (!finished) {
+      throw new Error('Ollama closed the stream without returning a reply.');
+    } else {
+      completed = true;
+      sharedConversation = trimConversation([...messages, { role: 'assistant', content: '' }]);
+      writeEvent(res, { type: 'done', model: selectedModel, modelSource });
     }
   } catch (error) {
-    sendSse(res, {
-      type: 'error',
-      message: 'Could not complete the Ollama request: ' + (error.message || String(error))
-    });
+    if (controller.signal.aborted) {
+      writeEvent(res, { type: 'stopped' });
+      if (!clientDisconnected) broadcastEvent({ type: 'remote-stopped', clientId });
+    } else {
+      const message = error.message || String(error);
+      writeEvent(res, { type: 'error', message });
+      broadcastEvent({ type: 'remote-error', message, clientId });
+    }
   } finally {
     clearInterval(heartbeat);
+    if (activeChatController === controller) {
+      activeChatController = null;
+      activeChatClientId = null;
+    }
     if (!res.destroyed && !res.writableEnded) res.end();
   }
 }
 
-async function handleApi(req, res, pathname) {
+async function handleApi(req, res, url) {
+  const pathname = url.pathname;
   if (pathname === '/api/status' && req.method === 'GET') {
     return json(res, 200, {
       app: 'Holo Local Ollama Assistant',
-      modelMode: OLLAMA_MODEL ? 'configured' : 'automatic'
+      modelMode: OLLAMA_MODEL ? 'configured' : 'automatic',
+      controllerPath: '/c'
     });
   }
-
   if (pathname === '/api/health' && req.method === 'GET') {
     return json(res, 200, { ok: true, service: 'holo-assistant' });
   }
-
+  if (pathname === '/api/events' && req.method === 'GET') return handleEvents(req, res, url);
+  if (pathname === '/api/conversation') return handleConversation(req, res);
+  if (pathname === '/api/stop') return handleStop(req, res);
   if (pathname === '/api/models' && req.method === 'GET') {
-
     try {
       return json(res, 200, await listModels());
     } catch (error) {
       return json(res, error.status || 502, { detail: error.message });
     }
   }
-
-  if (pathname === '/api/chat' && req.method === 'POST') {
-
-    return handleChat(req, res);
-  }
-
+  if (pathname === '/api/chat' && req.method === 'POST') return handleChat(req, res);
   return json(res, 404, { detail: 'API route not found.' });
 }
 
@@ -268,7 +378,8 @@ async function serveStatic(req, res, pathname) {
   try { decoded = decodeURIComponent(pathname); }
   catch { return json(res, 400, { detail: 'Invalid URL path.' }); }
   if (decoded.includes('\0')) return json(res, 400, { detail: 'Invalid URL path.' });
-  const requested = decoded === '/' ? '/index.html' : decoded;
+  let requested = decoded === '/' ? '/index.html' : decoded;
+  if (requested === '/c' || requested === '/c/') requested = '/control.html';
   const filePath = path.resolve(STATIC_DIR, '.' + requested);
   if (!filePath.startsWith(STATIC_DIR + path.sep)) {
     return json(res, 403, { detail: 'Forbidden.' });
@@ -282,14 +393,13 @@ async function serveStatic(req, res, pathname) {
     const frequentlyUpdatedAsset = ['.html', '.js', '.css'].includes(ext);
     res.writeHead(200, {
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      // Revalidate app code and styles on every page load so desktops do not keep
-      // rendering an older avatar bundle after a deployment.
       'Cache-Control': frequentlyUpdatedAsset ? 'no-cache, must-revalidate' : 'public, max-age=3600',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'X-Frame-Options': 'DENY'
     });
-    res.end(data);
+    if (req.method === 'HEAD') res.end();
+    else res.end(data);
   } catch {
     json(res, 404, { detail: 'File not found.' });
   }
@@ -299,22 +409,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
     if (url.pathname.startsWith('/api/')) {
-      await handleApi(req, res, url.pathname);
-      return;
-    }
-    if (url.pathname === '/vendor/three.module.js') {
-      try {
-        const threeFile = path.join(ROOT, 'node_modules', 'three', 'build', 'three.module.js');
-        const bundle = await fs.promises.readFile(threeFile);
-        res.writeHead(200, {
-          'Content-Type': 'text/javascript; charset=utf-8',
-          'Cache-Control': 'public, max-age=86400',
-          'X-Content-Type-Options': 'nosniff'
-        });
-        res.end(bundle);
-      } catch {
-        json(res, 503, { detail: 'Three.js is not installed. Run npm install in the Holo project folder.' });
-      }
+      await handleApi(req, res, url);
       return;
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -323,13 +418,14 @@ const server = http.createServer(async (req, res) => {
     await serveStatic(req, res, url.pathname);
   } catch (error) {
     if (!res.headersSent) json(res, error.status || 500, { detail: error.message || 'Internal server error.' });
-    else res.destroy();
+    else if (!res.destroyed) res.destroy();
   }
 });
 
 server.listen(PORT, HOST, () => {
   console.log('Holo is running at http://localhost:' + PORT);
+  console.log('Voice controller: http://localhost:' + PORT + '/c');
   console.log('Host bind: ' + HOST + ':' + PORT);
   console.log('Ollama endpoint: ' + OLLAMA_BASE_URL);
-  console.log(OLLAMA_MODEL ? 'Model override: ' + OLLAMA_MODEL : 'Model mode: automatic (first installed Ollama model)');
+  console.log(OLLAMA_MODEL ? 'Model preference: ' + OLLAMA_MODEL : 'Model mode: automatic (first installed Ollama model)');
 });
