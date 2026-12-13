@@ -249,3 +249,7 @@ a{color:inherit;text-decoration:none}
   .chat-panel{min-height:0;max-height:calc(100dvh - 118px)}
   .app-footer{display:none}
 }
+
+/* Keep projector mode clean: a single luminous figure on a black field. */
+.avatar-stage.hologram .avatar-grid { opacity:0; }
+.avatar-stage.hologram .projection-label { display:none; }
