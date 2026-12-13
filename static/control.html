@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/control.css?v=voice-console-1">
+  <link rel="stylesheet" href="/control.css?v=bluetooth-microphone-1">
 </head>
 <body>
   <main class="controller-shell">
@@ -28,6 +28,34 @@
         <div class="orb-core">◉</div>
       </div>
       <div id="controllerStatus" class="controller-status"><span></span> CONNECTING</div>
+
+      <section class="mic-panel" aria-labelledby="micPanelTitle">
+        <div class="mic-panel-heading">
+          <div>
+            <span class="field-label">AUDIO INPUT</span>
+            <h2 id="micPanelTitle">Choose your microphone</h2>
+          </div>
+          <span id="micDeviceStatus" class="device-status">NOT CONNECTED</span>
+        </div>
+        <p class="mic-intro">Pair your Bluetooth headset in your device's Bluetooth settings first. Then refresh this list and select its microphone.</p>
+        <label class="mic-select-label" for="microphoneSelect">MICROPHONE DEVICE</label>
+        <select id="microphoneSelect" class="mic-select" aria-label="Select microphone">
+          <option value="default">System default microphone</option>
+        </select>
+        <div class="mic-action-row">
+          <button id="enableMicsBtn" class="mic-secondary-btn" type="button">ENABLE / REFRESH DEVICES</button>
+          <button id="testMicBtn" class="mic-secondary-btn" type="button">TEST MIC</button>
+        </div>
+        <div class="mic-level-row">
+          <span>INPUT LEVEL</span>
+          <div class="mic-meter" role="meter" aria-label="Microphone input level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="micMeterFill" class="mic-meter-fill"></div>
+          </div>
+          <span id="micLevelValue">0%</span>
+        </div>
+        <p id="micHelp" class="mic-help" role="status">Enable microphone access to reveal device names. Holo can use a selected audio track on supported browsers.</p>
+      </section>
+
       <div class="transcript-card">
         <span class="field-label">LIVE TRANSCRIPTION</span>
         <p id="transcriptText">Your recognized words will appear here…</p>
@@ -51,6 +79,6 @@
     </footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script src="/control.js?v=voice-console-1"></script>
+  <script src="/control.js?v=bluetooth-microphone-1"></script>
 </body>
 </html>
