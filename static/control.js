@@ -8,6 +8,7 @@ let recognition = null;
 let listening = false;
 let recognitionStarting = false;
 let busy = false;
+let remoteBusy = false;
 let activeController = null;
 let selectedModel = null;
 let liveText = '';
@@ -50,12 +51,12 @@ function updateTranscript(text) {
   $('transcriptText').textContent = liveText || 'Your recognized words will appear here…';
 }
 function updateButtons() {
-  $('listenBtn').disabled = busy;
+  $('listenBtn').disabled = busy || remoteBusy;
   $('listenBtn').classList.toggle('listening', listening || recognitionStarting);
   $('listenBtn').innerHTML = (listening || recognitionStarting)
     ? '<span>◉</span><strong>STOP LISTENING</strong>'
     : '<span>◉</span><strong>START LISTENING</strong>';
-  $('stopBtn').disabled = !busy;
+  $('stopBtn').disabled = !(busy || remoteBusy);
 }
 function resetRecognitionUi() {
   listening = false;
@@ -253,8 +254,10 @@ async function boot() {
   events.onmessage = event => {
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
-    if (data.type === 'remote-stopped') setStatus('ANSWER STOPPED FROM MAIN DISPLAY');
-    if (data.type === 'remote-assistant') setStatus('HOLO REPLIED ON MAIN DISPLAY');
+    if (data.type === 'remote-user') { remoteBusy = true; updateButtons(); setStatus('HOLO IS PROCESSING A MESSAGE'); }
+    if (data.type === 'remote-stopped') { remoteBusy = false; updateButtons(); setStatus('ANSWER STOPPED FROM MAIN DISPLAY'); }
+    if (data.type === 'remote-error') { remoteBusy = false; updateButtons(); setStatus('MAIN DISPLAY REQUEST FAILED'); }
+    if (data.type === 'remote-assistant') { remoteBusy = false; updateButtons(); setStatus('HOLO REPLIED ON MAIN DISPLAY'); }
     if (data.type === 'conversation-sync' && Array.isArray(data.messages)) {
       conversation = trimHistory(data.messages);
     }
