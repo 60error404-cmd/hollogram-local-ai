@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=holo-speech-lips-2">
+  <link rel="stylesheet" href="/style.css?v=runtime-resilience-1">
 </head>
 <body>
   <main id="appShell" class="app-shell">
@@ -44,6 +44,50 @@
           <div class="avatar-aura aura-one"></div>
           <div class="avatar-aura aura-two"></div>
           <canvas id="avatarCanvas" aria-label="Animated purple wireframe human hologram"></canvas>
+          <div id="avatarFallback" class="avatar-fallback" aria-hidden="true">
+            <svg viewBox="0 0 420 560" role="img" aria-label="Purple wireframe human avatar">
+              <defs>
+                <linearGradient id="holoFallbackStroke" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#e3b2ff"/>
+                  <stop offset=".48" stop-color="#a75cff"/>
+                  <stop offset="1" stop-color="#568bff"/>
+                </linearGradient>
+                <filter id="holoFallbackGlow" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="3.2" result="blur"/>
+                  <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                </filter>
+              </defs>
+              <g class="fallback-orbit" fill="none" stroke="#8650df" stroke-width="1" opacity=".42">
+                <ellipse cx="210" cy="475" rx="142" ry="23"/>
+                <ellipse cx="210" cy="475" rx="106" ry="15" transform="rotate(-12 210 475)"/>
+              </g>
+              <g class="fallback-human" fill="none" stroke="url(#holoFallbackStroke)" stroke-linecap="round" stroke-linejoin="round" filter="url(#holoFallbackGlow)">
+                <path class="fallback-outline" stroke-width="2.2" d="M210 40 C145 40 106 88 108 166 C109 229 142 276 177 295 L177 325 C132 333 89 354 62 390 C40 421 37 454 37 475 L383 475 C383 454 380 421 358 390 C331 354 288 333 243 325 L243 295 C278 276 311 229 312 166 C314 88 275 40 210 40Z"/>
+                <path stroke-width="1.5" d="M177 295 Q210 313 243 295 M177 325 Q210 345 243 325"/>
+                <path stroke-width="1.3" d="M108 145 Q210 108 312 145 M109 177 Q210 151 311 177 M117 209 Q210 196 303 209 M132 239 Q210 241 288 239 M151 266 Q210 280 269 266"/>
+                <path stroke-width="1.1" d="M145 76 Q175 154 152 268 M174 48 Q190 151 177 292 M210 42 Q210 156 210 306 M246 48 Q230 151 243 292 M275 76 Q245 154 268 268"/>
+                <path stroke-width="1.6" d="M132 164 Q160 145 187 162 M233 162 Q260 145 288 164"/>
+                <path stroke-width="2.1" d="M145 174 Q164 161 185 174 M235 174 Q256 161 275 174"/>
+                <path stroke-width="1.1" d="M147 180 Q165 190 184 180 M236 180 Q255 190 273 180"/>
+                <path stroke-width="1.6" d="M210 174 Q199 207 204 218 Q210 225 218 218"/>
+                <path stroke-width="1.3" d="M190 237 Q210 247 230 237"/>
+                <path stroke-width="1.1" d="M169 260 Q210 274 251 260"/>
+                <path stroke-width="1.1" d="M112 160 Q91 147 91 183 Q94 218 118 222 M308 160 Q329 147 329 183 Q326 218 302 222"/>
+                <path stroke-width="1.4" d="M177 295 Q164 346 145 374 M243 295 Q256 346 275 374"/>
+                <path stroke-width="1.6" d="M62 390 Q116 367 168 384 Q210 402 252 384 Q304 367 358 390"/>
+                <path stroke-width="1.2" d="M45 430 Q110 406 168 423 Q210 438 252 423 Q310 406 375 430 M38 458 Q112 440 168 451 Q210 464 252 451 Q314 440 382 458"/>
+                <path stroke-width="1.1" d="M82 374 Q120 426 112 475 M118 360 Q151 418 151 475 M160 378 Q182 425 183 475 M210 398 L210 475 M260 378 Q238 425 237 475 M302 360 Q269 418 269 475 M338 374 Q300 426 308 475"/>
+                <path stroke-width="1.2" d="M62 390 Q112 407 168 384 M358 390 Q308 407 252 384"/>
+                <g class="fallback-mouth" stroke="#f0baff" stroke-width="2">
+                  <path d="M184 238 Q210 247 236 238"/>
+                  <path d="M189 244 Q210 258 231 244" opacity=".45"/>
+                </g>
+                <g fill="#f0c8ff" stroke="none">
+                  <circle cx="166" cy="174" r="3.2"/><circle cx="254" cy="174" r="3.2"/>
+                </g>
+              </g>
+            </svg>
+          </div>
           <div id="holoSpeechBubble" class="holo-speech-bubble" aria-live="polite" aria-atomic="true">
             <span class="bubble-speaker">HOLO <i>VOICE RESPONSE</i></span>
             <p id="holoSpeechText">Hello! I'm Holo. How can I help you?</p>
@@ -110,6 +154,6 @@
     </footer>
   </main>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/app.js?v=holo-speech-lips-2"></script>
+  <script type="module" src="/app.js?v=runtime-resilience-1"></script>
 </body>
 </html>
