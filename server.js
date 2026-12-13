@@ -194,7 +194,6 @@ async function handleStop(req, res) {
   const clientId = String(body.clientId || '').slice(0, 100);
   const wasActive = Boolean(activeChatController);
   if (activeChatController) activeChatController.abort();
-  broadcastEvent({ type: 'remote-stopped', clientId });
   return json(res, 200, { ok: true, stopped: wasActive });
 }
 
