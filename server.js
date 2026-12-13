@@ -320,7 +320,7 @@ async function handleChat(req, res) {
 
     if (controller.signal.aborted) {
       writeEvent(res, { type: 'stopped' });
-      broadcastEvent({ type: 'remote-stopped', clientId });
+      if (!controller.stopRequested) broadcastEvent({ type: 'remote-stopped', clientId });
     } else if (replyText) {
       completed = true;
       sharedConversation = trimConversation([...messages, { role: 'assistant', content: replyText }]);
