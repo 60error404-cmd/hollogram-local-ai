@@ -317,6 +317,7 @@ async function handleChat(req, res) {
       buffer += decoder.decode();
       if (buffer.trim()) processOllamaLine(buffer);
     }
+    if (finished) await reader.cancel().catch(() => {});
 
     if (controller.signal.aborted) {
       writeEvent(res, { type: 'stopped' });
@@ -332,6 +333,7 @@ async function handleChat(req, res) {
       completed = true;
       sharedConversation = trimConversation([...messages, { role: 'assistant', content: '' }]);
       writeEvent(res, { type: 'done', model: selectedModel, modelSource });
+      broadcastEvent({ type: 'remote-assistant', content: '', model: selectedModel, clientId });
     }
   } catch (error) {
     if (controller.signal.aborted) {
