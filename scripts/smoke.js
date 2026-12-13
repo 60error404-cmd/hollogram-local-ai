@@ -148,7 +148,7 @@ async function main() {
         html.includes('>History<') || html.includes('>Settings<') || html.includes('>About<')) {
       throw new Error('Main page must link to /c and omit the old in-hologram mic and unused navigation.');
     }
-    for (const requiredId of ['holoSpeechBubble', 'holoSpeechText', 'voiceStatus', 'testVoiceBtn']) {
+    for (const requiredId of ['holoSpeechBubble', 'holoSpeechText', 'avatarFallback', 'voiceStatus', 'testVoiceBtn']) {
       if (!html.includes('id="' + requiredId + '"')) {
         throw new Error('Main page is missing speech UI element: ' + requiredId);
       }
@@ -173,7 +173,7 @@ async function main() {
       throw new Error('Bluetooth microphone controls stylesheet did not load.');
     }
 
-    const appResponse = await fetch(baseUrl + '/app.js?v=holo-speech-lips-2');
+    const appResponse = await fetch(baseUrl + '/app.js?v=runtime-resilience-1');
     const appSource = await appResponse.text();
     if (!appResponse.ok || !appSource.includes('violet wireframe human bust') ||
         !appSource.includes('function getAvatarCameraDistance') ||
@@ -186,21 +186,30 @@ async function main() {
       'utterance.onend',
       'utterance.onerror',
       'speechSynthesis.speak(utterance)',
+      'Do not defer this call',
       'mouth = new THREE.Group()',
       'mouth.scale.y +=',
-      'utterance.onboundary'
+      'utterance.onboundary',
+      "await import('/vendor/three.module.js')",
+      "fallback.classList.add('visible')",
+      "boot().catch(error =>"
     ]) {
-      if (!appSource.includes(feature)) throw new Error('Speech/lip-sync code is missing: ' + feature);
+      if (!appSource.includes(feature)) throw new Error('Runtime resilience, speech or lip-sync code is missing: ' + feature);
+    }
+    if (appSource.startsWith("import * as THREE")) {
+      throw new Error('Three.js must load dynamically so its failure cannot stop chat and voice startup.');
     }
 
-    const displayCssResponse = await fetch(baseUrl + '/style.css?v=holo-speech-lips-2');
+    const displayCssResponse = await fetch(baseUrl + '/style.css?v=runtime-resilience-1');
     const displayCss = await displayCssResponse.text();
     if (!displayCssResponse.ok ||
         !displayCss.includes('.avatar-stage.hologram,') ||
         !displayCss.includes('background:#000000 !important') ||
         !displayCss.includes('.holo-speech-bubble') ||
-        !displayCss.includes('.avatar-stage.hologram::before { display:none !important; }')) {
-      throw new Error('Pure-black hologram and speech-bubble styles did not load.');
+        !displayCss.includes('.avatar-stage.hologram::before { display:none !important; }') ||
+        !displayCss.includes('.avatar-fallback.visible { display:flex; }') ||
+        !displayCss.includes('@keyframes fallback-lips')) {
+      throw new Error('Pure-black hologram, speech bubble or WebGL-free avatar fallback styles did not load.');
     }
 
     // Every DOM ID referenced by app.js must exist on the main page, unless
