@@ -9,6 +9,7 @@ const ROOT = __dirname;
 const STATIC_DIR = path.join(ROOT, 'static');
 const eventClients = new Set();
 let sharedConversation = [];
+let sharedModel = null;
 let activeChatController = null;
 let activeChatClientId = null;
 
@@ -161,7 +162,7 @@ async function handleEvents(req, res, url) {
   const heartbeat = setInterval(() => {
     if (!res.destroyed && !res.writableEnded) res.write(': keep-alive\n\n');
   }, 15000);
-  req.on('close', () => {
+  res.on('close', () => {
     clearInterval(heartbeat);
     eventClients.delete(client);
   });
@@ -169,15 +170,17 @@ async function handleEvents(req, res, url) {
 
 async function handleConversation(req, res) {
   if (req.method === 'GET') {
-    return json(res, 200, { messages: sharedConversation });
+    return json(res, 200, { messages: sharedConversation, model: sharedModel });
   }
   if (req.method === 'POST') {
     const body = await readJson(req);
     const messages = validateMessages(body.messages);
     sharedConversation = trimConversation(messages);
+    if (typeof body.model === 'string' && body.model) sharedModel = body.model;
     broadcastEvent({
       type: 'conversation-sync',
       messages: sharedConversation,
+      model: sharedModel,
       clientId: String(body.clientId || '').slice(0, 100)
     });
     return json(res, 200, { ok: true, messages: sharedConversation });
@@ -251,6 +254,7 @@ async function handleChat(req, res) {
       throw Object.assign(new Error('The selected model is not installed. Refresh the model list and choose an available model.'), { status: 400 });
     }
     modelSource = selectedModel === OLLAMA_MODEL ? 'configured' : 'selected';
+    sharedModel = selectedModel;
 
     const upstream = await ollamaRequest('/api/chat', {
       method: 'POST',
