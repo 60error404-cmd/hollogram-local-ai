@@ -12,6 +12,13 @@ let remoteBusy = false;
 let activeController = null;
 let selectedModel = null;
 let liveText = '';
+let microphoneDevices = [];
+let selectedMicrophoneId = 'default';
+let recognitionMicrophoneStream = null;
+let microphoneTestStream = null;
+let microphoneTestContext = null;
+let microphoneTestFrame = 0;
+let microphoneTestRunning = false;
 
 function getClientId() {
   return (window.crypto && crypto.randomUUID && crypto.randomUUID()) ||
@@ -43,16 +50,258 @@ function updateTranscript(text) {
   $('transcriptText').textContent = liveText || 'Your recognized words will appear here…';
 }
 function updateButtons() {
-  $('listenBtn').disabled = busy || remoteBusy;
+  const locked = busy || remoteBusy;
+  $('listenBtn').disabled = locked;
   $('listenBtn').classList.toggle('listening', listening || recognitionStarting);
   $('listenBtn').innerHTML = (listening || recognitionStarting)
     ? '<span>◉</span><strong>STOP LISTENING</strong>'
     : '<span>◉</span><strong>START LISTENING</strong>';
   $('stopBtn').disabled = !(busy || remoteBusy);
+  $('testMicBtn').disabled = locked || listening || recognitionStarting;
+  $('enableMicsBtn').disabled = locked || listening || recognitionStarting;
+  $('microphoneSelect').disabled = locked || listening || recognitionStarting;
+}
+function isSecureMicrophoneContext() {
+  return Boolean(window.isSecureContext ||
+    ['localhost', '127.0.0.1', '::1'].includes(location.hostname));
+}
+function mediaDevicesAvailable() {
+  return Boolean(navigator.mediaDevices &&
+    typeof navigator.mediaDevices.getUserMedia === 'function' &&
+    typeof navigator.mediaDevices.enumerateDevices === 'function');
+}
+function supportsSpeechRecognitionAudioTrack() {
+  // The optional audioTrack argument is supported by desktop Chrome/Edge 135+
+  // and Opera 120+. Do not assume a browser silently accepts an unsupported arg.
+  const ua = navigator.userAgent || '';
+  const edge = ua.match(/Edg\/(\d+)/);
+  const opera = ua.match(/(?:OPR|Opera)\/(\d+)/);
+  const chrome = ua.match(/(?:Chrome|Chromium)\/(\d+)/);
+  const firefox = ua.match(/Firefox\/(\d+)/);
+  if (edge) return Number(edge[1]) >= 135;
+  if (opera) return Number(opera[1]) >= 120;
+  if (chrome) return !/Android|CriOS|FxiOS/i.test(ua) && Number(chrome[1]) >= 135;
+  if (firefox) return Number(firefox[1]) >= 160;
+  return false;
+}
+function getSavedMicrophoneId() {
+  try { return localStorage.getItem('holo-microphone-device') || 'default'; }
+  catch { return 'default'; }
+}
+function saveMicrophoneId(deviceId) {
+  try { localStorage.setItem('holo-microphone-device', deviceId); } catch {}
+}
+function isLikelyBluetoothMicrophone(label) {
+  return /bluetooth|wireless|airpods?|galaxy buds|pixel buds|hands[- ]free|wh[-_ ]?\d|wf[-_ ]?\d|jabra|headset/i.test(label || '');
+}
+function getSelectedMicrophone() {
+  return microphoneDevices.find(device => (device.deviceId || 'default') === selectedMicrophoneId) || null;
+}
+function describeMicrophone(device, index) {
+  const label = (device.label || '').trim();
+  if (!label) return 'Microphone ' + (index + 1) + ' (name hidden until permission)';
+  if (isLikelyBluetoothMicrophone(label)) return label + ' · wireless/headset';
+  return label;
+}
+function releaseStream(stream) {
+  if (!stream) return;
+  for (const track of stream.getTracks()) {
+    try { track.stop(); } catch {}
+  }
+}
+function releaseRecognitionMicrophone() {
+  if (recognitionMicrophoneStream) {
+    releaseStream(recognitionMicrophoneStream);
+    recognitionMicrophoneStream = null;
+  }
+}
+function resetMeter() {
+  $('micMeterFill').style.width = '0%';
+  $('micLevelValue').textContent = '0%';
+  const meter = $('micMeterFill').parentElement;
+  if (meter) meter.setAttribute('aria-valuenow', '0');
+}
+function setMicrophoneHelp(message) {
+  $('micHelp').textContent = message;
+}
+function updateDeviceStatus() {
+  const selected = getSelectedMicrophone();
+  const status = $('micDeviceStatus');
+  if (selected && selected.label) {
+    status.textContent = isLikelyBluetoothMicrophone(selected.label) ? 'WIRELESS INPUT' : 'INPUT SELECTED';
+    status.classList.add('connected');
+  } else if (selectedMicrophoneId === 'default') {
+    status.textContent = 'SYSTEM DEFAULT';
+    status.classList.remove('connected');
+  } else {
+    status.textContent = 'DEVICE NOT FOUND';
+    status.classList.remove('connected');
+  }
+}
+async function enumerateMicrophones() {
+  if (!mediaDevicesAvailable()) {
+    setMicrophoneHelp('This browser does not expose microphone device selection. Try a current Chrome or Edge browser over HTTPS.');
+    $('microphoneSelect').innerHTML = '<option value="default">System default microphone</option>';
+    return [];
+  }
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  microphoneDevices = devices.filter(device => device.kind === 'audioinput');
+  const select = $('microphoneSelect');
+  select.innerHTML = '';
+  if (!microphoneDevices.length) {
+    select.add(new Option('No microphone devices were found', 'default'));
+    selectedMicrophoneId = 'default';
+    updateDeviceStatus();
+    return [];
+  }
+
+  const hasDefault = microphoneDevices.some(device => !device.deviceId || device.deviceId === 'default');
+  if (!hasDefault) {
+    select.add(new Option('System default microphone', 'default'));
+  }
+  microphoneDevices.forEach((device, index) => {
+    const value = device.deviceId || 'default';
+    const label = describeMicrophone(device, index);
+    if (value === 'default' && hasDefault) {
+      select.add(new Option('System default · ' + label, value));
+    } else if (value !== 'default') {
+      select.add(new Option(label, value));
+    }
+  });
+
+  const selectedStillExists = selectedMicrophoneId === 'default' ||
+    microphoneDevices.some(device => device.deviceId === selectedMicrophoneId);
+  if (!selectedStillExists) selectedMicrophoneId = 'default';
+  select.value = selectedMicrophoneId;
+  if (!select.value) {
+    selectedMicrophoneId = 'default';
+    select.value = 'default';
+  }
+  updateDeviceStatus();
+  return microphoneDevices;
+}
+async function requestMicrophonePermission() {
+  if (!isSecureMicrophoneContext()) {
+    throw new Error('Microphone access requires HTTPS, or localhost on the same device.');
+  }
+  if (!mediaDevicesAvailable()) {
+    throw new Error('This browser does not support microphone device selection.');
+  }
+  // A short permission probe lets the browser reveal device labels. Stop it
+  // immediately so this does not leave the microphone active in the background.
+  const permissionStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+  releaseStream(permissionStream);
+  await enumerateMicrophones();
+}
+async function acquireSelectedMicrophone() {
+  if (!mediaDevicesAvailable()) throw new Error('This browser cannot open a selectable microphone.');
+  if (!isSecureMicrophoneContext()) {
+    throw new Error('Microphone access requires HTTPS, or localhost on the same device.');
+  }
+  const audio = {
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true
+  };
+  if (selectedMicrophoneId !== 'default') {
+    audio.deviceId = { exact: selectedMicrophoneId };
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({ audio, video: false });
+  const track = stream.getAudioTracks()[0];
+  if (!track || track.kind !== 'audio' || track.readyState !== 'live') {
+    releaseStream(stream);
+    throw new Error('The selected device did not provide a live microphone audio track.');
+  }
+  if (selectedMicrophoneId !== 'default') {
+    const actualId = track.getSettings && track.getSettings().deviceId;
+    if (actualId && actualId !== selectedMicrophoneId) {
+      releaseStream(stream);
+      throw new Error('The browser opened a different microphone. Refresh the device list and select again.');
+    }
+  }
+  return stream;
+}
+async function refreshMicrophoneDevices() {
+  try {
+    await requestMicrophonePermission();
+    setMicrophoneHelp('Microphones are available. Pair a Bluetooth headset in system settings, then refresh this list if it does not appear.');
+    toast('Microphone devices refreshed.');
+  } catch (error) {
+    setMicrophoneHelp(error.message);
+    toast(error.message);
+  }
+}
+function stopMicrophoneTest() {
+  microphoneTestRunning = false;
+  if (microphoneTestFrame) cancelAnimationFrame(microphoneTestFrame);
+  microphoneTestFrame = 0;
+  if (microphoneTestContext) {
+    try { microphoneTestContext.close(); } catch {}
+    microphoneTestContext = null;
+  }
+  if (microphoneTestStream) {
+    releaseStream(microphoneTestStream);
+    microphoneTestStream = null;
+  }
+  $('testMicBtn').textContent = 'TEST MIC';
+  $('testMicBtn').classList.remove('active');
+  resetMeter();
+}
+async function startMicrophoneTest() {
+  stopMicrophoneTest();
+  try {
+    microphoneTestStream = await acquireSelectedMicrophone();
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) {
+      stopMicrophoneTest();
+      throw new Error('Live input testing is not supported by this browser.');
+    }
+    microphoneTestContext = new AudioContextClass();
+    await microphoneTestContext.resume();
+    const source = microphoneTestContext.createMediaStreamSource(microphoneTestStream);
+    const analyser = microphoneTestContext.createAnalyser();
+    analyser.fftSize = 512;
+    source.connect(analyser);
+    const samples = new Uint8Array(analyser.fftSize);
+    microphoneTestRunning = true;
+    $('testMicBtn').textContent = 'STOP MIC TEST';
+    $('testMicBtn').classList.add('active');
+    setMicrophoneHelp('Speak into the selected microphone. The level meter should move. This test stays in your browser and is not sent to Ollama.');
+    const track = microphoneTestStream.getAudioTracks()[0];
+    track.addEventListener('ended', () => {
+      if (microphoneTestRunning) {
+        stopMicrophoneTest();
+        setMicrophoneHelp('The microphone disconnected. Reconnect it in Bluetooth settings and refresh the device list.');
+      }
+    }, { once: true });
+
+    const drawLevel = () => {
+      if (!microphoneTestRunning || !microphoneTestContext) return;
+      analyser.getByteTimeDomainData(samples);
+      let sum = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const value = (samples[i] - 128) / 128;
+        sum += value * value;
+      }
+      const rms = Math.sqrt(sum / samples.length);
+      const percent = Math.min(100, Math.round(rms * 230));
+      $('micMeterFill').style.width = percent + '%';
+      $('micLevelValue').textContent = percent + '%';
+      $('micMeterFill').parentElement.setAttribute('aria-valuenow', String(percent));
+      microphoneTestFrame = requestAnimationFrame(drawLevel);
+    };
+    drawLevel();
+    updateButtons();
+  } catch (error) {
+    stopMicrophoneTest();
+    setMicrophoneHelp(error.message);
+    toast(error.message);
+  }
 }
 function resetRecognitionUi() {
   listening = false;
   recognitionStarting = false;
+  releaseRecognitionMicrophone();
   updateButtons();
   if (!busy) setStatus('READY TO LISTEN');
 }
@@ -96,7 +345,7 @@ function initRecognition() {
     const messages = {
       'not-allowed': 'Microphone permission is blocked. Allow microphone access in your browser settings.',
       'service-not-allowed': 'The browser speech service is unavailable.',
-      'audio-capture': 'No working microphone was found.',
+      'audio-capture': 'No working microphone was found. Check that the selected Bluetooth microphone is connected.',
       'network': 'The speech recognition service needs a network connection.',
       'no-speech': 'No speech was detected. Try again.',
       'language-not-supported': 'Your browser does not support the selected recognition language.'
@@ -106,34 +355,95 @@ function initRecognition() {
   };
   recognition.onend = () => resetRecognitionUi();
 }
-function startListening() {
+async function startListening() {
   if (!recognition || busy || listening || recognitionStarting) return;
-  if (!window.isSecureContext && !['localhost', '127.0.0.1', '::1'].includes(location.hostname)) {
+  if (!isSecureMicrophoneContext()) {
     toast('Microphone access requires HTTPS. Open /c through an HTTPS tunnel.');
     return;
   }
+  stopMicrophoneTest();
   recognition.lang = navigator.language || 'en-US';
   recognitionStarting = true;
   setStatus('STARTING MICROPHONE…');
   updateButtons();
+
   try {
-    recognition.start();
+    let microphoneTrack = null;
+    if (supportsSpeechRecognitionAudioTrack()) {
+      // On supported browsers, pass the exact selected device track to the
+      // speech recognizer rather than letting it choose another microphone.
+      recognitionMicrophoneStream = await acquireSelectedMicrophone();
+      microphoneTrack = recognitionMicrophoneStream.getAudioTracks()[0];
+    } else if (selectedMicrophoneId !== 'default') {
+      throw new Error('This browser cannot route a specifically selected microphone into speech recognition. Use desktop Chrome/Edge 135+, or set your Bluetooth headset as the system default microphone and choose System default here.');
+    }
+    if (!recognitionStarting) {
+      releaseRecognitionMicrophone();
+      return;
+    }
+    if (microphoneTrack) recognition.start(microphoneTrack);
+    else recognition.start();
   } catch (error) {
     resetRecognitionUi();
-    toast('Could not start the microphone: ' + (error.message || 'Check browser permissions.'));
+    const detail = error && error.name === 'OverconstrainedError'
+      ? 'The selected microphone is no longer available. Reconnect it and refresh the device list.'
+      : (error.message || 'Check microphone permissions and try again.');
+    setMicrophoneHelp(detail);
+    toast('Could not start the selected microphone: ' + detail);
   }
 }
 function stopListening() {
-  if (recognition && (listening || recognitionStarting)) {
+  recognitionStarting = false;
+  if (recognition && listening) {
     try { recognition.stop(); } catch {}
+  } else {
+    resetRecognitionUi();
   }
-  resetRecognitionUi();
 }
 $('listenBtn').addEventListener('click', () => {
   if (listening || recognitionStarting) stopListening();
   else startListening();
 });
 $('stopBtn').addEventListener('click', stopAnswer);
+$('enableMicsBtn').addEventListener('click', refreshMicrophoneDevices);
+$('testMicBtn').addEventListener('click', () => {
+  if (microphoneTestRunning) stopMicrophoneTest();
+  else startMicrophoneTest();
+});
+$('microphoneSelect').addEventListener('change', () => {
+  if (listening || recognitionStarting) stopListening();
+  stopMicrophoneTest();
+  selectedMicrophoneId = $('microphoneSelect').value || 'default';
+  saveMicrophoneId(selectedMicrophoneId);
+  updateDeviceStatus();
+  const selected = getSelectedMicrophone();
+  if (selected && isLikelyBluetoothMicrophone(selected.label)) {
+    setMicrophoneHelp('Wireless/headset microphone selected. Test it before starting recognition.');
+  } else {
+    setMicrophoneHelp('Selected input: ' + (selected && selected.label ? selected.label : 'system default microphone') + '. Test it before starting recognition.');
+  }
+});
+if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+  navigator.mediaDevices.addEventListener('devicechange', async () => {
+    const previousId = selectedMicrophoneId;
+    try {
+      await enumerateMicrophones();
+      if (previousId !== selectedMicrophoneId) {
+        saveMicrophoneId(selectedMicrophoneId);
+        setMicrophoneHelp('The selected microphone disconnected. Holo switched to the system default. Choose your headset again after reconnecting it.');
+        toast('Microphone device list changed.');
+      } else {
+        setMicrophoneHelp('Microphone devices updated.');
+      }
+    } catch (error) {
+      setMicrophoneHelp('Could not refresh microphones: ' + error.message);
+    }
+  });
+}
+window.addEventListener('beforeunload', () => {
+  releaseRecognitionMicrophone();
+  stopMicrophoneTest();
+});
 
 function trimHistory(messages) {
   const system = messages.find(message => message.role === 'system') || { role: 'system', content: SYSTEM_PROMPT };
@@ -233,7 +543,16 @@ async function stopAnswer() {
   updateButtons();
 }
 async function boot() {
+  selectedMicrophoneId = getSavedMicrophoneId();
   initRecognition();
+  try {
+    await enumerateMicrophones();
+  } catch (error) {
+    setMicrophoneHelp('Microphone list is not available yet. Use ENABLE / REFRESH DEVICES after allowing microphone access.');
+  }
+  if (navigator.mediaDevices && typeof navigator.mediaDevices.addEventListener === 'function') {
+    setMicrophoneHelp('Pair your Bluetooth microphone in system Bluetooth settings, then choose ENABLE / REFRESH DEVICES to reveal it here.');
+  }
   try {
     const [session, models] = await Promise.all([api('/api/conversation'), api('/api/models')]);
     if (Array.isArray(session.messages) && session.messages.length) {
