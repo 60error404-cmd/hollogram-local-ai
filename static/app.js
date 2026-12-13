@@ -386,8 +386,8 @@ function chooseDefaultVoice() {
   const sameLanguage = voices.filter(voice => (voice.lang || '').toLowerCase().startsWith(languagePrefix));
   const englishVoices = voices.filter(voice => (voice.lang || '').toLowerCase().startsWith('en'));
   const pool = sameLanguage.length ? sameLanguage : (englishVoices.length ? englishVoices : voices);
-  const masculineName = /\\b(male|man|masculine|david|daniel|fred|guy|mark|james|thomas|oliver|aaron|ryan|arthur|george|matthew|andrew|christopher|liam|rishi|alex)\\b/i;
-  const feminineName = /\\b(female|woman|feminine|zira|aria|jenny|samantha|victoria|susan|hazel|sonia|ava|eva|emma|libby|michelle|joanna|kendra|tessa)\\b/i;
+  const masculineName = /\b(male|man|masculine|david|daniel|fred|guy|mark|james|thomas|oliver|aaron|ryan|arthur|george|matthew|andrew|christopher|liam|rishi|alex)\b/i;
+  const feminineName = /\b(female|woman|feminine|zira|aria|jenny|samantha|victoria|susan|hazel|sonia|ava|eva|emma|libby|michelle|joanna|kendra|tessa)\b/i;
   const masculine = pool.filter(voice => masculineName.test(voice.name || ''));
   const candidates = masculine.length ? masculine : pool.filter(voice => !feminineName.test(voice.name || ''));
   const choices = candidates.length ? candidates : pool;
