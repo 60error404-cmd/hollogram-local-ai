@@ -382,13 +382,22 @@ function prepareSpeechText(value) {
 function chooseDefaultVoice() {
   if (!voices.length) return null;
   const language = (navigator.language || 'en-US').toLowerCase();
-  const prefix = language.split('-')[0];
-  const sameLanguage = voices.filter(voice => (voice.lang || '').toLowerCase().startsWith(prefix));
-  const english = voices.filter(voice => (voice.lang || '').toLowerCase().startsWith('en'));
-  const pool = sameLanguage.length ? sameLanguage : (english.length ? english : voices);
-  return pool.slice().sort((a, b) => {
-    const score = voice => (voice.lang.toLowerCase() === language ? 20 : 0) +
-      (voice.localService ? 3 : 0) + (voice.default ? 1 : 0);
+  const languagePrefix = language.split('-')[0];
+  const sameLanguage = voices.filter(voice => (voice.lang || '').toLowerCase().startsWith(languagePrefix));
+  const englishVoices = voices.filter(voice => (voice.lang || '').toLowerCase().startsWith('en'));
+  const pool = sameLanguage.length ? sameLanguage : (englishVoices.length ? englishVoices : voices);
+  const masculineName = /\\b(male|man|masculine|david|daniel|fred|guy|mark|james|thomas|oliver|aaron|ryan|arthur|george|matthew|andrew|christopher|liam|rishi|alex)\\b/i;
+  const feminineName = /\\b(female|woman|feminine|zira|aria|jenny|samantha|victoria|susan|hazel|sonia|ava|eva|emma|libby|michelle|joanna|kendra|tessa)\\b/i;
+  const masculine = pool.filter(voice => masculineName.test(voice.name || ''));
+  const candidates = masculine.length ? masculine : pool.filter(voice => !feminineName.test(voice.name || ''));
+  const choices = candidates.length ? candidates : pool;
+  return choices.slice().sort((a, b) => {
+    const score = voice => {
+      const voiceLanguage = (voice.lang || '').toLowerCase();
+      return (voiceLanguage === language ? 30 : 0) +
+        (voice.default ? 4 : 0) +
+        (voice.localService ? 2 : 0);
+    };
     return score(b) - score(a);
   })[0] || null;
 }
