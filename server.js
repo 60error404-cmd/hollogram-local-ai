@@ -193,7 +193,11 @@ async function handleStop(req, res) {
   const body = await readJson(req).catch(() => ({}));
   const clientId = String(body.clientId || '').slice(0, 100);
   const wasActive = Boolean(activeChatController);
-  if (activeChatController) activeChatController.abort();
+  if (activeChatController) {
+    activeChatController.stopRequested = true;
+    activeChatController.abort();
+  }
+  if (wasActive) broadcastEvent({ type: 'remote-stopped', clientId });
   return json(res, 200, { ok: true, stopped: wasActive });
 }
 
@@ -224,7 +228,6 @@ async function handleChat(req, res) {
   let selectedModel = null;
   let modelSource = 'auto';
   let completed = false;
-  let clientDisconnected = false;
 
   const latestUser = [...messages].reverse().find(message => message.role === 'user');
   sharedConversation = trimConversation(messages);
@@ -238,7 +241,6 @@ async function handleChat(req, res) {
 
   res.on('close', () => {
     if (!res.writableEnded) {
-      clientDisconnected = true;
       controller.abort();
     }
   });
@@ -334,7 +336,7 @@ async function handleChat(req, res) {
   } catch (error) {
     if (controller.signal.aborted) {
       writeEvent(res, { type: 'stopped' });
-      if (!clientDisconnected) broadcastEvent({ type: 'remote-stopped', clientId });
+      if (!controller.stopRequested) broadcastEvent({ type: 'remote-stopped', clientId });
     } else {
       const message = error.message || String(error);
       writeEvent(res, { type: 'error', message });
